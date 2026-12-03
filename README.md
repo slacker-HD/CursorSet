@@ -71,13 +71,3 @@ nmake /nologo /f Makefile clean
 | `blend.c` / `palette.c` / `smallfont.c` / `util.c` | 绘制与通用工具 |
 | `Makefile` | nmake 构建脚本 |
 
-## Git 说明
-
-`.gitignore` 已排除：
-
-- `.workbuddy/`：本地工作文件
-- `.vscode/`：本地编辑器配置
-- `build/`：编译产物
-- `*.exe`、`*.obj`、`*.pdb`、`*.res`、`*.map`、`*.log` 等中间文件
-
-因此提交和上传时不会包含编译程序与工作目录。
