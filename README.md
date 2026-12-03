@@ -15,6 +15,7 @@
 - 窗口边缘回拉
 - 自动点击：间隔、次数、按住时长、连击模式、倒计时、自定义启停热键
 - 快速晃动放大指针
+- 界面语言：简体中文 / English（托盘菜单切换，写入 `Language` 配置项）
 
 所有功能都在托盘右键菜单中开关或配置。
 
@@ -69,5 +70,6 @@ nmake /nologo /f Makefile clean
 | `autoclick_dialog.c` | 自动点击设置对话框 |
 | `config.c` | INI 读写 |
 | `blend.c` / `palette.c` / `smallfont.c` / `util.c` | 绘制与通用工具 |
+| `lang.c` / `lang.h` | 硬编码中英文界面字符串表 |
 | `Makefile` | nmake 构建脚本 |
 

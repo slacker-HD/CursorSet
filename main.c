@@ -18,6 +18,7 @@
 #include "window_reveal.h"
 #include "about.h"
 #include "util.h"
+#include "lang.h"
 
 App g_app;
 
@@ -143,7 +144,7 @@ void AutoClick_Stop(void)
         return;
     g_app.autoRunning = FALSE;
     AutoClick_ClearRunState();
-    AutoClick_Balloon(L"自动点击已停止");
+    AutoClick_Balloon(UI(AUTO_STOPPED));
 }
 
 void AutoClick_Toggle(void)
@@ -165,7 +166,7 @@ void AutoClick_Toggle(void)
     else
     {
         s_autoNextTick = GetTickCount() + (DWORD)g_app.cfg.autoInterval;
-        AutoClick_Balloon(L"自动点击已开始");
+        AutoClick_Balloon(UI(AUTO_STARTED));
     }
 }
 
@@ -208,7 +209,7 @@ static void AutoClick_Tick(void)
         {
             s_autoCountdownEnd = 0;
             s_autoNextTick = now;
-            AutoClick_Balloon(L"开始");
+            AutoClick_Balloon(UI(START));
             return;
         }
         sec = (int)(s_autoCountdownEnd - now + 999) / 1000;

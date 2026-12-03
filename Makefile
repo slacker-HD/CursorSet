@@ -32,8 +32,8 @@ OUTDIR = build\$(ARCH_DIR)\$(CONFIG_DIR)
 EXE    = $(OUTDIR)\cursorset.exe
 RES    = $(OUTDIR)\main.res
 
-SRCS = main.c config.c tray.c autoclick_dialog.c overlay.c particles.c particle_window.c effect_window.c blend.c palette.c particle_render.c cursor_zoom.c clickfx.c spotlight.c color_picker.c keyviz.c smallfont.c window_reveal.c about.c util.c
-HDRS = main.h resource.h util.h config.h tray.h autoclick_dialog.h overlay.h particles.h particle_window.h effect_window.h blend.h palette.h particle_render.h cursor_zoom.h clickfx.h spotlight.h color_picker.h keyviz.h smallfont.h window_reveal.h about.h
+SRCS = main.c config.c tray.c autoclick_dialog.c overlay.c particles.c particle_window.c effect_window.c blend.c palette.c particle_render.c cursor_zoom.c clickfx.c spotlight.c color_picker.c keyviz.c smallfont.c window_reveal.c about.c util.c lang.c
+HDRS = main.h resource.h util.h config.h tray.h autoclick_dialog.h overlay.h particles.h particle_window.h effect_window.h blend.h palette.h particle_render.h cursor_zoom.h clickfx.h spotlight.h color_picker.h keyviz.h smallfont.h window_reveal.h about.h lang.h
 RCS  = main.rc
 ICOS = tray1.ico
 

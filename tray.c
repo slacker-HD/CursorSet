@@ -11,6 +11,7 @@
 #include "config.h"
 #include "autoclick_dialog.h"
 #include "util.h"
+#include "lang.h"
 
 static UINT Checked(BOOL on)
 {
@@ -46,12 +47,6 @@ void Tray_Remove(void)
         DestroyIcon(g_app.hTrayOn);
 }
 
-static const WCHAR *g_colorNames[PALETTE_COUNT] = {
-    L"白色", L"红色", L"绿色", L"蓝色",
-    L"黄色", L"青色", L"品红", L"橙色"};
-static const WCHAR *g_colorTargets[10] = {
-    L"十字线颜色", L"荧光笔颜色", L"左键颜色", L"右键颜色", L"中键颜色",
-    L"上滚颜色", L"下滚颜色", L"拖拽颜色", L"双击颜色", L"长按颜色"};
 static const int g_colorBases[10] = {
     IDM_CROSS_COLOR_BASE, IDM_HIGH_COLOR_BASE, IDM_LEFT_COLOR_BASE,
     IDM_RIGHT_COLOR_BASE, IDM_MIDDLE_COLOR_BASE, IDM_WHEELUP_COLOR_BASE,
@@ -76,8 +71,8 @@ static void AppendColorMenu(HMENU parent, int target)
     int j;
     for (j = 0; j < PALETTE_COUNT; j++)
         AppendMenuW(sub, Checked(current == j),
-                    g_colorBases[target] + j, g_colorNames[j]);
-    AppendMenuW(parent, MF_POPUP, (UINT_PTR)sub, g_colorTargets[target]);
+                    g_colorBases[target] + j, LangText(LANG_WHITE + j));
+    AppendMenuW(parent, MF_POPUP, (UINT_PTR)sub, LangText(LANG_TARGET_CROSS + target));
 }
 
 void Tray_ShowMenu(void)
@@ -92,83 +87,88 @@ void Tray_ShowMenu(void)
 
     /* 常用手势放最上面 */
     AppendMenuW(menu, Checked(g_app.cfg.shakeZoom), IDM_SHAKE_ZOOM,
-                L"快速晃动放大指针");
+                UI(QUICK_SHAKE));
     AppendMenuW(menu, Checked(g_app.cfg.locateCtrl), IDM_CTRL_LOCATE,
-                L"双击 Ctrl 定位鼠标");
+                UI(CTRL_LOCATE));
     AppendMenuW(menu, Checked(g_app.pickerActive), IDM_COLOR_PICKER,
-                g_app.pickerActive ? L"停止屏幕取色" : L"启动屏幕取色");
-    AppendMenuW(menu, Checked(g_app.cfg.keyViz), IDM_KEY_VIZ, L"按键可视化");
+                g_app.pickerActive ? UI(PICKER_STOP) : UI(PICKER_START));
+    AppendMenuW(menu, Checked(g_app.cfg.keyViz), IDM_KEY_VIZ, UI(KEY_VIZ));
     AppendMenuW(menu, Checked(g_app.cfg.windowReveal), IDM_WINDOW_REVEAL,
-                L"边缘移出窗口回拉");
+                UI(WINDOW_REVEAL));
+
+    group = CreateMenu();
+    AppendMenuW(group, Checked(g_app.cfg.lang == 0), IDM_LANG_ZH, UI(LANG_ZH));
+    AppendMenuW(group, Checked(g_app.cfg.lang == 1), IDM_LANG_EN, UI(LANG_EN));
+    AppendMenuW(menu, MF_POPUP, (UINT_PTR)group, UI(LANGUAGE));
 
     AppendMenuW(menu, MF_SEPARATOR, 0, NULL);
 
     /* 自动点击：运行态不写 INI，菜单直接反映本次会话是否正在点击 */
     group = CreateMenu();
     AppendMenuW(group, Checked(g_app.autoRunning), IDM_AUTOCLICK,
-                g_app.autoRunning ? L"停止自动点击" : L"启动自动点击");
+                g_app.autoRunning ? UI(AUTO_STOP) : UI(AUTO_START));
     AppendMenuW(group, MF_SEPARATOR, 0, NULL);
-    AppendMenuW(group, MF_STRING, IDM_AUTOSETTINGS, L"自动点击设置...");
-    AppendMenuW(menu, MF_POPUP, (UINT_PTR)group, L"自动点击");
+    AppendMenuW(group, MF_STRING, IDM_AUTOSETTINGS, UI(AUTO_SETTINGS));
+    AppendMenuW(menu, MF_POPUP, (UINT_PTR)group, UI(AUTO));
 
     AppendMenuW(menu, MF_SEPARATOR, 0, NULL);
 
     /* 粒子效果：开关在上，选项在下，与其他分组保持一致 */
     group = CreateMenu();
-    AppendMenuW(group, Checked(g_app.cfg.particleOn), IDM_STOP, L"启用粒子效果");
+    AppendMenuW(group, Checked(g_app.cfg.particleOn), IDM_STOP, UI(PARTICLES_ON));
     AppendMenuW(group, Checked(g_app.cfg.idleFade), IDM_FADE_DISABLE,
-                L"启用静止时粒子");
+                UI(IDLE_PARTICLES));
     AppendMenuW(group, MF_SEPARATOR, 0, NULL);
     sub = CreateMenu();
-    AppendMenuW(sub, Checked(g_app.cfg.shape & SHAPE_BUBBLE), IDM_SHAPE_BUBBLE, L"汽泡");
-    AppendMenuW(sub, Checked(g_app.cfg.shape & SHAPE_STAR), IDM_SHAPE_STAR, L"星星");
-    AppendMenuW(sub, Checked(g_app.cfg.shape & SHAPE_HEART), IDM_SHAPE_HEART, L"心形");
-    AppendMenuW(sub, Checked(g_app.cfg.shape & SHAPE_DIAMOND), IDM_SHAPE_DIAMOND, L"菱形");
-    AppendMenuW(sub, Checked(g_app.cfg.shape & SHAPE_SNOW), IDM_SHAPE_SNOW, L"雪花");
-    AppendMenuW(sub, Checked(g_app.cfg.shape & SHAPE_TRIANGLE), IDM_SHAPE_TRIANGLE, L"三角");
+    AppendMenuW(sub, Checked(g_app.cfg.shape & SHAPE_BUBBLE), IDM_SHAPE_BUBBLE, UI(BUBBLE));
+    AppendMenuW(sub, Checked(g_app.cfg.shape & SHAPE_STAR), IDM_SHAPE_STAR, UI(STAR));
+    AppendMenuW(sub, Checked(g_app.cfg.shape & SHAPE_HEART), IDM_SHAPE_HEART, UI(HEART));
+    AppendMenuW(sub, Checked(g_app.cfg.shape & SHAPE_DIAMOND), IDM_SHAPE_DIAMOND, UI(DIAMOND));
+    AppendMenuW(sub, Checked(g_app.cfg.shape & SHAPE_SNOW), IDM_SHAPE_SNOW, UI(SNOW));
+    AppendMenuW(sub, Checked(g_app.cfg.shape & SHAPE_TRIANGLE), IDM_SHAPE_TRIANGLE, UI(TRIANGLE));
     AppendMenuW(sub, MF_SEPARATOR, 0, NULL);
-    AppendMenuW(sub, Checked(g_app.cfg.shape == SHAPE_ALL), IDM_SHAPE_ALL, L"全部形状");
-    AppendMenuW(group, MF_POPUP, (UINT_PTR)sub, L"形状");
+    AppendMenuW(sub, Checked(g_app.cfg.shape == SHAPE_ALL), IDM_SHAPE_ALL, UI(ALL_SHAPES));
+    AppendMenuW(group, MF_POPUP, (UINT_PTR)sub, UI(SHAPE));
 
     sub = CreateMenu();
-    AppendMenuW(sub, Checked(g_app.cfg.color == COL_CYAN), IDM_COLOR_CYAN, L"青色");
-    AppendMenuW(sub, Checked(g_app.cfg.color == COL_RED), IDM_COLOR_RED, L"赤色");
-    AppendMenuW(sub, Checked(g_app.cfg.color == COL_YELLOW), IDM_COLOR_YELLOW, L"黄色");
-    AppendMenuW(sub, Checked(g_app.cfg.color == COL_GREEN), IDM_COLOR_GREEN, L"绿色");
-    AppendMenuW(sub, Checked(g_app.cfg.color == COL_MULTI), IDM_COLOR_MULTI, L"多种颜色");
-    AppendMenuW(group, MF_POPUP, (UINT_PTR)sub, L"颜色");
+    AppendMenuW(sub, Checked(g_app.cfg.color == COL_CYAN), IDM_COLOR_CYAN, UI(CYAN));
+    AppendMenuW(sub, Checked(g_app.cfg.color == COL_RED), IDM_COLOR_RED, UI(RED_ALT));
+    AppendMenuW(sub, Checked(g_app.cfg.color == COL_YELLOW), IDM_COLOR_YELLOW, UI(YELLOW));
+    AppendMenuW(sub, Checked(g_app.cfg.color == COL_GREEN), IDM_COLOR_GREEN, UI(GREEN));
+    AppendMenuW(sub, Checked(g_app.cfg.color == COL_MULTI), IDM_COLOR_MULTI, UI(MULTI_COLOR));
+    AppendMenuW(group, MF_POPUP, (UINT_PTR)sub, UI(COLOR));
 
     sub = CreateMenu();
-    AppendMenuW(sub, Checked(g_app.cfg.size == SIZE_LARGE), IDM_SIZE_LARGE, L"大");
-    AppendMenuW(sub, Checked(g_app.cfg.size == SIZE_SMALL), IDM_SIZE_SMALL, L"小");
-    AppendMenuW(sub, Checked(g_app.cfg.size == SIZE_MIXED), IDM_SIZE_MIXED, L"大小相混");
-    AppendMenuW(group, MF_POPUP, (UINT_PTR)sub, L"大小");
+    AppendMenuW(sub, Checked(g_app.cfg.size == SIZE_LARGE), IDM_SIZE_LARGE, UI(LARGE));
+    AppendMenuW(sub, Checked(g_app.cfg.size == SIZE_SMALL), IDM_SIZE_SMALL, UI(SMALL));
+    AppendMenuW(sub, Checked(g_app.cfg.size == SIZE_MIXED), IDM_SIZE_MIXED, UI(MIXED_SIZE));
+    AppendMenuW(group, MF_POPUP, (UINT_PTR)sub, UI(SIZE));
 
     sub = CreateMenu();
-    AppendMenuW(sub, Checked(g_app.cfg.count == COUNT_HIGH), IDM_COUNT_HIGH, L"较多");
-    AppendMenuW(sub, Checked(g_app.cfg.count == COUNT_NORMAL), IDM_COUNT_NORMAL, L"普通");
-    AppendMenuW(sub, Checked(g_app.cfg.count == COUNT_LOW), IDM_COUNT_LOW, L"少数");
-    AppendMenuW(group, MF_POPUP, (UINT_PTR)sub, L"数量");
+    AppendMenuW(sub, Checked(g_app.cfg.count == COUNT_HIGH), IDM_COUNT_HIGH, UI(COUNT_HIGH));
+    AppendMenuW(sub, Checked(g_app.cfg.count == COUNT_NORMAL), IDM_COUNT_NORMAL, UI(COUNT_NORMAL));
+    AppendMenuW(sub, Checked(g_app.cfg.count == COUNT_LOW), IDM_COUNT_LOW, UI(COUNT_LOW));
+    AppendMenuW(group, MF_POPUP, (UINT_PTR)sub, UI(COUNT));
 
-    AppendMenuW(menu, MF_POPUP, (UINT_PTR)group, L"粒子效果");
+    AppendMenuW(menu, MF_POPUP, (UINT_PTR)group, UI(PARTICLE));
 
     AppendMenuW(menu, MF_SEPARATOR, 0, NULL);
     group = CreateMenu();
-    AppendMenuW(group, Checked(g_app.cfg.crosshair), IDM_CROSSHAIR, L"启用十字线");
+    AppendMenuW(group, Checked(g_app.cfg.crosshair), IDM_CROSSHAIR, UI(CROSSHAIR_ON));
     AppendMenuW(group, MF_SEPARATOR, 0, NULL);
     AppendColorMenu(group, 0);
-    AppendMenuW(menu, MF_POPUP, (UINT_PTR)group, L"十字线");
+    AppendMenuW(menu, MF_POPUP, (UINT_PTR)group, UI(CROSSHAIR));
 
     AppendMenuW(menu, MF_SEPARATOR, 0, NULL);
     group = CreateMenu();
-    AppendMenuW(group, Checked(g_app.cfg.highlighter), IDM_HIGHLIGHTER, L"启用荧光笔");
+    AppendMenuW(group, Checked(g_app.cfg.highlighter), IDM_HIGHLIGHTER, UI(HIGHLIGHTER_ON));
     AppendMenuW(group, MF_SEPARATOR, 0, NULL);
     AppendColorMenu(group, 1);
-    AppendMenuW(menu, MF_POPUP, (UINT_PTR)group, L"荧光笔");
+    AppendMenuW(menu, MF_POPUP, (UINT_PTR)group, UI(HIGHLIGHTER));
 
     AppendMenuW(menu, MF_SEPARATOR, 0, NULL);
     group = CreateMenu();
-    AppendMenuW(group, Checked(g_app.cfg.clickFx), IDM_CLICK_FX, L"启用点击效果");
+    AppendMenuW(group, Checked(g_app.cfg.clickFx), IDM_CLICK_FX, UI(CLICKFX_ON));
     AppendMenuW(group, MF_SEPARATOR, 0, NULL);
     AppendColorMenu(group, 2);
     AppendColorMenu(group, 3);
@@ -178,29 +178,29 @@ void Tray_ShowMenu(void)
         HMENU wheel = CreateMenu();
         AppendColorMenu(wheel, 5);
         AppendColorMenu(wheel, 6);
-        AppendMenuW(group, MF_POPUP, (UINT_PTR)wheel, L"滚轮效果");
+        AppendMenuW(group, MF_POPUP, (UINT_PTR)wheel, UI(WHEEL_EFFECT));
     }
     {
         HMENU drag = CreateMenu();
         AppendColorMenu(drag, 7);
-        AppendMenuW(group, MF_POPUP, (UINT_PTR)drag, L"拖拽轨迹");
+        AppendMenuW(group, MF_POPUP, (UINT_PTR)drag, UI(DRAG_TRAIL));
     }
     AppendMenuW(group, MF_SEPARATOR, 0, NULL);
     AppendColorMenu(group, 8);
     AppendColorMenu(group, 9);
-    AppendMenuW(menu, MF_POPUP, (UINT_PTR)group, L"点击效果");
+    AppendMenuW(menu, MF_POPUP, (UINT_PTR)group, UI(CLICK_FX));
 
     AppendMenuW(menu, MF_SEPARATOR, 0, NULL);
     group = CreateMenu();
     AppendMenuW(group, Checked(g_app.cfg.spotlight), IDM_SPOTLIGHT,
-                L"启用聚光灯");
-    AppendMenuW(menu, MF_POPUP, (UINT_PTR)group, L"聚光灯模式");
+                UI(SPOTLIGHT_ON));
+    AppendMenuW(menu, MF_POPUP, (UINT_PTR)group, UI(SPOTLIGHT));
 
     AppendMenuW(menu, MF_SEPARATOR, 0, NULL);
 
-    AppendMenuW(menu, MF_STRING, IDM_HOMEPAGE, L"打开主页");
-    AppendMenuW(menu, MF_STRING, IDM_ABOUT, L"关于");
-    AppendMenuW(menu, MF_STRING, IDM_EXIT, L"退出");
+    AppendMenuW(menu, MF_STRING, IDM_HOMEPAGE, UI(HOMEPAGE));
+    AppendMenuW(menu, MF_STRING, IDM_ABOUT, UI(ABOUT));
+    AppendMenuW(menu, MF_STRING, IDM_EXIT, UI(EXIT));
 
     GetCursorPos(&pt);
     SetForegroundWindow(g_app.hwndMain);
@@ -316,6 +316,13 @@ void Tray_Command(WORD id)
     case IDM_AUTOSETTINGS:
         AutoClick_ShowOptions();
         return;
+    case IDM_LANG_ZH:
+        g_app.cfg.lang = 0;
+        break;
+    case IDM_LANG_EN:
+        g_app.cfg.lang = 1;
+        break;
+
     case IDM_HOMEPAGE:
         ShellExecuteW(g_app.hwndMain, L"open", APP_HOMEPAGE, NULL, NULL, SW_SHOWNORMAL);
         return;

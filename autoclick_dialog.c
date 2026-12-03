@@ -3,6 +3,7 @@
 #include "config.h"
 #include "autoclick_dialog.h"
 #include "util.h"
+#include "lang.h"
 
 #define ED_INTERVAL   1001
 #define ED_COUNT      1002
@@ -132,62 +133,62 @@ static LRESULT CALLBACK DlgProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
     switch (msg)
     {
     case WM_CREATE:
-        MakeControl(hwnd, 0, L"STATIC", L"按键：", 0,
+        MakeControl(hwnd, 0, L"STATIC", UI(DLG_KEY), 0,
                     16, 20, 60, 18, 101);
         ctrl = MakeControl(hwnd, 0, L"COMBOBOX", L"",
                            WS_TABSTOP | CBS_DROPDOWNLIST | CBS_HASSTRINGS,
                            90, 16, 120, 100, CB_BUTTON);
-        SendMessageW(ctrl, CB_ADDSTRING, 0, (LPARAM)L"左键");
-        SendMessageW(ctrl, CB_ADDSTRING, 0, (LPARAM)L"右键");
-        SendMessageW(ctrl, CB_ADDSTRING, 0, (LPARAM)L"中键");
+        SendMessageW(ctrl, CB_ADDSTRING, 0, (LPARAM)UI(BTN_LEFT));
+        SendMessageW(ctrl, CB_ADDSTRING, 0, (LPARAM)UI(BTN_RIGHT));
+        SendMessageW(ctrl, CB_ADDSTRING, 0, (LPARAM)UI(BTN_MIDDLE));
         SendMessageW(ctrl, CB_SETCURSEL, g_app.cfg.autoButton, 0);
 
-        MakeControl(hwnd, 0, L"STATIC", L"间隔（50-60000 毫秒）：", 0,
+        MakeControl(hwnd, 0, L"STATIC", UI(DLG_INTERVAL), 0,
                     16, 52, 150, 18, 102);
         MakeControl(hwnd, WS_EX_CLIENTEDGE, L"EDIT", L"",
                     WS_TABSTOP | ES_AUTOHSCROLL | ES_NUMBER,
                     180, 48, 170, 22, ED_INTERVAL);
 
-        MakeControl(hwnd, 0, L"STATIC", L"次数（0 = 无限）：", 0,
+        MakeControl(hwnd, 0, L"STATIC", UI(DLG_COUNT), 0,
                     16, 84, 150, 18, 103);
         MakeControl(hwnd, WS_EX_CLIENTEDGE, L"EDIT", L"",
                     WS_TABSTOP | ES_AUTOHSCROLL | ES_NUMBER,
                     180, 80, 170, 22, ED_COUNT);
 
-        MakeControl(hwnd, 0, L"STATIC", L"按住（0-1000 毫秒）：", 0,
+        MakeControl(hwnd, 0, L"STATIC", UI(DLG_HOLD), 0,
                     16, 116, 150, 18, 104);
         MakeControl(hwnd, WS_EX_CLIENTEDGE, L"EDIT", L"",
                     WS_TABSTOP | ES_AUTOHSCROLL | ES_NUMBER,
                     180, 112, 170, 22, ED_HOLD);
 
-        MakeControl(hwnd, 0, L"STATIC", L"点击方式：", 0,
+        MakeControl(hwnd, 0, L"STATIC", UI(DLG_PATTERN), 0,
                     16, 148, 60, 18, 105);
         ctrl = MakeControl(hwnd, 0, L"COMBOBOX", L"",
                            WS_TABSTOP | CBS_DROPDOWNLIST | CBS_HASSTRINGS,
                            90, 144, 120, 100, CB_PATTERN);
-        SendMessageW(ctrl, CB_ADDSTRING, 0, (LPARAM)L"单击");
-        SendMessageW(ctrl, CB_ADDSTRING, 0, (LPARAM)L"双击");
-        SendMessageW(ctrl, CB_ADDSTRING, 0, (LPARAM)L"三击");
+        SendMessageW(ctrl, CB_ADDSTRING, 0, (LPARAM)UI(PATTERN_SINGLE));
+        SendMessageW(ctrl, CB_ADDSTRING, 0, (LPARAM)UI(PATTERN_DOUBLE));
+        SendMessageW(ctrl, CB_ADDSTRING, 0, (LPARAM)UI(PATTERN_TRIPLE));
         SendMessageW(ctrl, CB_SETCURSEL, g_app.cfg.autoPattern, 0);
 
-        ctrl = MakeControl(hwnd, 0, L"BUTTON", L"启动前 3-2-1 倒计时",
+        ctrl = MakeControl(hwnd, 0, L"BUTTON", UI(DLG_COUNTDOWN),
                            WS_TABSTOP | BS_AUTOCHECKBOX,
                            16, 176, 250, 20, CHK_COUNTDOWN);
         SendMessageW(ctrl, BM_SETCHECK,
                      g_app.cfg.autoCountdown ? BST_CHECKED : BST_UNCHECKED, 0);
 
-        MakeControl(hwnd, 0, L"STATIC", L"启停快捷键：", 0,
+        MakeControl(hwnd, 0, L"STATIC", UI(DLG_HOTKEY), 0,
                     16, 208, 90, 18, 106);
         MakeControl(hwnd, 0, L"STATIC", L"", SS_LEFT,
                     112, 208, 175, 18, LBL_HOTKEY);
-        MakeControl(hwnd, 0, L"BUTTON", L"设置...",
+        MakeControl(hwnd, 0, L"BUTTON", UI(BTN_SET),
                     WS_TABSTOP | BS_PUSHBUTTON,
                     295, 204, 68, 24, BTN_HOTKEY);
 
-        MakeControl(hwnd, 0, L"BUTTON", L"确定",
+        MakeControl(hwnd, 0, L"BUTTON", UI(OK),
                     WS_TABSTOP | BS_DEFPUSHBUTTON,
                     190, 240, 80, 28, IDOK);
-        MakeControl(hwnd, 0, L"BUTTON", L"取消",
+        MakeControl(hwnd, 0, L"BUTTON", UI(CANCEL),
                     WS_TABSTOP | BS_PUSHBUTTON,
                     285, 240, 80, 28, IDCANCEL);
 
@@ -248,7 +249,7 @@ static LRESULT CALLBACK DlgProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
                 s_captureEnd = GetTickCount() + 5000;
                 s_capturing = TRUE;
                 SetWindowTextW(GetDlgItem(hwnd, LBL_HOTKEY),
-                               L"请按键（Esc 取消）");
+                               UI(PRESS_KEY));
                 SetFocus(hwnd);
             }
             return 0;
@@ -265,7 +266,7 @@ static LRESULT CALLBACK DlgProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
             if (bad)
             {
                 MessageBoxW(hwnd,
-                            L"请输入有效数值。\n间隔 50-60000，次数 0-100000，按住 0-1000。",
+                            UI(INVALID_VALUE),
                             APP_TITLE, MB_OK | MB_ICONWARNING);
                 return 0;
             }
@@ -338,7 +339,7 @@ void AutoClick_ShowOptions(void)
         y = 0;
 
     g_app.modalOpen = TRUE;
-    hwnd = CreateWindowExW(DLG_EXSTYLE, L"CursorSetAutoDlg", L"自动点击设置",
+    hwnd = CreateWindowExW(DLG_EXSTYLE, L"CursorSetAutoDlg", UI(DLG_TITLE),
                            DLG_STYLE, x, y, w, h,
                            g_app.hwndMain, NULL, g_app.hInst, NULL);
     if (hwnd == NULL)

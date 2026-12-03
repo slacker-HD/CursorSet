@@ -60,6 +60,7 @@ void Config_Init(void)
     g_app.cfg.keyViz = TRUE;
     g_app.cfg.windowReveal = TRUE;
     g_app.cfg.particleOn = TRUE;
+    g_app.cfg.lang = 0;
     g_app.cfg.autoButton = 0;
     g_app.cfg.autoInterval = 200;
     g_app.cfg.autoCount = 50;
@@ -143,6 +144,8 @@ void Config_Load(void)
         else if ((v & SHAPE_ALL) != 0) g_app.cfg.shape = (ShapeMode)(v & SHAPE_ALL);
         else g_app.cfg.shape = SHAPE_BUBBLE | SHAPE_STAR;
     }
+    v = GetInt(L"Language", 0);
+    g_app.cfg.lang = (v == 1) ? 1 : 0;
     v = GetInt(L"Color", 4);
     g_app.cfg.color = (v >= 0 && v <= 4) ? (ColorMode)v : COL_MULTI;
     v = GetInt(L"Size", 2);
@@ -191,6 +194,7 @@ void Config_Save(void)
     int v;
     PutInt(L"Type", (int)g_app.cfg.shape);
     PutInt(L"ShapeMask", (int)g_app.cfg.shape);
+    PutInt(L"Language", g_app.cfg.lang);
     PutInt(L"Color", (int)g_app.cfg.color);
     PutInt(L"Size", (int)g_app.cfg.size);
     PutInt(L"MaxStar", 2 - (int)g_app.cfg.count);

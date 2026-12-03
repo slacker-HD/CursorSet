@@ -85,6 +85,7 @@ typedef struct
     BOOL keyViz;
     BOOL windowReveal;
     BOOL particleOn;
+    int lang;           /* 0=Simplified Chinese, 1=English */
     int autoButton;      /* 0=left, 1=right, 2=middle */
     int autoInterval;    /* milliseconds, >= 50 */
     int autoCount;       /* 0 = unlimited */
