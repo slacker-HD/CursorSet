@@ -59,7 +59,6 @@
     X(HIGHLIGHTER, L"荧光笔", L"Highlighter") \
     X(CLICKFX_ON, L"启用点击效果", L"Enable click effects") \
     X(WHEEL_EFFECT, L"滚轮效果", L"Wheel effects") \
-    X(DRAG_TRAIL, L"拖拽轨迹", L"Drag trail") \
     X(CLICK_FX, L"点击效果", L"Click effects") \
     X(SPOTLIGHT_ON, L"启用聚光灯", L"Enable spotlight") \
     X(SPOTLIGHT, L"聚光灯模式", L"Spotlight mode") \

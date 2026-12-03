@@ -96,11 +96,6 @@ void Tray_ShowMenu(void)
     AppendMenuW(menu, Checked(g_app.cfg.windowReveal), IDM_WINDOW_REVEAL,
                 UI(WINDOW_REVEAL));
 
-    group = CreateMenu();
-    AppendMenuW(group, Checked(g_app.cfg.lang == 0), IDM_LANG_ZH, UI(LANG_ZH));
-    AppendMenuW(group, Checked(g_app.cfg.lang == 1), IDM_LANG_EN, UI(LANG_EN));
-    AppendMenuW(menu, MF_POPUP, (UINT_PTR)group, UI(LANGUAGE));
-
     AppendMenuW(menu, MF_SEPARATOR, 0, NULL);
 
     /* 自动点击：运行态不写 INI，菜单直接反映本次会话是否正在点击 */
@@ -180,11 +175,7 @@ void Tray_ShowMenu(void)
         AppendColorMenu(wheel, 6);
         AppendMenuW(group, MF_POPUP, (UINT_PTR)wheel, UI(WHEEL_EFFECT));
     }
-    {
-        HMENU drag = CreateMenu();
-        AppendColorMenu(drag, 7);
-        AppendMenuW(group, MF_POPUP, (UINT_PTR)drag, UI(DRAG_TRAIL));
-    }
+    AppendColorMenu(group, 7);
     AppendMenuW(group, MF_SEPARATOR, 0, NULL);
     AppendColorMenu(group, 8);
     AppendColorMenu(group, 9);
@@ -200,6 +191,10 @@ void Tray_ShowMenu(void)
 
     AppendMenuW(menu, MF_STRING, IDM_HOMEPAGE, UI(HOMEPAGE));
     AppendMenuW(menu, MF_STRING, IDM_ABOUT, UI(ABOUT));
+    group = CreateMenu();
+    AppendMenuW(group, Checked(g_app.cfg.lang == 0), IDM_LANG_ZH, UI(LANG_ZH));
+    AppendMenuW(group, Checked(g_app.cfg.lang == 1), IDM_LANG_EN, UI(LANG_EN));
+    AppendMenuW(menu, MF_POPUP, (UINT_PTR)group, UI(LANGUAGE));
     AppendMenuW(menu, MF_STRING, IDM_EXIT, UI(EXIT));
 
     GetCursorPos(&pt);
@@ -210,8 +205,10 @@ void Tray_ShowMenu(void)
         ShowWindow(g_app.hwndOverlay, SW_HIDE);
     {
         UINT flags = TPM_RIGHTBUTTON | TPM_RETURNCMD;
-        if (pt.y > GetSystemMetrics(SM_CYSCREEN) / 2) flags |= TPM_BOTTOMALIGN;
-        if (pt.x > GetSystemMetrics(SM_CXSCREEN) / 2) flags |= TPM_RIGHTALIGN;
+        if (pt.y > GetSystemMetrics(SM_CYSCREEN) / 2)
+            flags |= TPM_BOTTOMALIGN;
+        if (pt.x > GetSystemMetrics(SM_CXSCREEN) / 2)
+            flags |= TPM_RIGHTALIGN;
         cmd = (int)TrackPopupMenu(menu, flags, pt.x, pt.y, 0, g_app.hwndMain, NULL);
     }
     if (g_app.hwndOverlay != NULL)
