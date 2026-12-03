@@ -134,10 +134,10 @@ static LRESULT CALLBACK DlgProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
     {
     case WM_CREATE:
         MakeControl(hwnd, 0, L"STATIC", UI(DLG_KEY), 0,
-                    16, 20, 60, 18, 101);
+                    16, 20, 150, 18, 101);
         ctrl = MakeControl(hwnd, 0, L"COMBOBOX", L"",
                            WS_TABSTOP | CBS_DROPDOWNLIST | CBS_HASSTRINGS,
-                           90, 16, 120, 100, CB_BUTTON);
+                           180, 16, 170, 100, CB_BUTTON);
         SendMessageW(ctrl, CB_ADDSTRING, 0, (LPARAM)UI(BTN_LEFT));
         SendMessageW(ctrl, CB_ADDSTRING, 0, (LPARAM)UI(BTN_RIGHT));
         SendMessageW(ctrl, CB_ADDSTRING, 0, (LPARAM)UI(BTN_MIDDLE));
@@ -178,19 +178,19 @@ static LRESULT CALLBACK DlgProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
                      g_app.cfg.autoCountdown ? BST_CHECKED : BST_UNCHECKED, 0);
 
         MakeControl(hwnd, 0, L"STATIC", UI(DLG_HOTKEY), 0,
-                    16, 208, 90, 18, 106);
+                    16, 208, 150, 18, 106);
         MakeControl(hwnd, 0, L"STATIC", L"", SS_LEFT,
-                    112, 208, 175, 18, LBL_HOTKEY);
+                    180, 208, 102, 18, LBL_HOTKEY);
         MakeControl(hwnd, 0, L"BUTTON", UI(BTN_SET),
                     WS_TABSTOP | BS_PUSHBUTTON,
-                    295, 204, 68, 24, BTN_HOTKEY);
+                    282, 204, 68, 24, BTN_HOTKEY);
 
         MakeControl(hwnd, 0, L"BUTTON", UI(OK),
                     WS_TABSTOP | BS_DEFPUSHBUTTON,
-                    190, 240, 80, 28, IDOK);
+                    180, 240, 80, 28, IDOK);
         MakeControl(hwnd, 0, L"BUTTON", UI(CANCEL),
                     WS_TABSTOP | BS_PUSHBUTTON,
-                    285, 240, 80, 28, IDCANCEL);
+                    270, 240, 80, 28, IDCANCEL);
 
         IntToW(num, g_app.cfg.autoInterval);
         SetWindowTextW(GetDlgItem(hwnd, ED_INTERVAL), num);
