@@ -75,26 +75,81 @@ static void AppendColorMenu(HMENU parent, int target)
     AppendMenuW(parent, MF_POPUP, (UINT_PTR)sub, LangText(LANG_TARGET_CROSS + target));
 }
 
+typedef struct
+{
+    WORD id;
+    BYTE offset;
+    BYTE lang;
+} MenuToggle;
+
+static const MenuToggle s_topTogglesA[] = {
+    {IDM_SHAKE_ZOOM, offsetof(Config, shakeZoom), LANG_QUICK_SHAKE},
+    {IDM_CTRL_LOCATE, offsetof(Config, locateCtrl), LANG_CTRL_LOCATE}};
+static const MenuToggle s_topTogglesB[] = {
+    {IDM_KEY_VIZ, offsetof(Config, keyViz), LANG_KEY_VIZ},
+    {IDM_WINDOW_REVEAL, offsetof(Config, windowReveal), LANG_WINDOW_REVEAL}};
+static const MenuToggle s_particleToggles[] = {
+    {IDM_STOP, offsetof(Config, particleOn), LANG_PARTICLES_ON},
+    {IDM_FADE_DISABLE, offsetof(Config, idleFade), LANG_IDLE_PARTICLES}};
+
+static void AppendToggleItems(HMENU menu, const MenuToggle *items, int count)
+{
+    int i;
+    for (i = 0; i < count; i++)
+    {
+        BOOL on = *(BOOL *)((BYTE *)&g_app.cfg + items[i].offset);
+        AppendMenuW(menu, Checked(on), items[i].id, LangText(items[i].lang));
+    }
+}
+
+static void AppendEnumMenu(HMENU parent, int title, const WORD *ids,
+                           const BYTE *langs, int count, int current)
+{
+    HMENU sub = CreateMenu();
+    int i;
+    for (i = 0; i < count; i++)
+        AppendMenuW(sub, Checked(current == i), ids[i], LangText(langs[i]));
+    AppendMenuW(parent, MF_POPUP, (UINT_PTR)sub, LangText(title));
+}
+
+static const BYTE s_shapeBits[6] = {
+    SHAPE_BUBBLE, SHAPE_STAR, SHAPE_HEART,
+    SHAPE_DIAMOND, SHAPE_SNOW, SHAPE_TRIANGLE};
+static const WORD s_shapeIds[6] = {
+    IDM_SHAPE_BUBBLE, IDM_SHAPE_STAR, IDM_SHAPE_HEART,
+    IDM_SHAPE_DIAMOND, IDM_SHAPE_SNOW, IDM_SHAPE_TRIANGLE};
+static const BYTE s_shapeLangs[6] = {
+    LANG_BUBBLE, LANG_STAR, LANG_HEART,
+    LANG_DIAMOND, LANG_SNOW, LANG_TRIANGLE};
+static const WORD s_colorIds[5] = {
+    IDM_COLOR_CYAN, IDM_COLOR_RED, IDM_COLOR_YELLOW,
+    IDM_COLOR_GREEN, IDM_COLOR_MULTI};
+static const BYTE s_colorLangs[5] = {
+    LANG_CYAN, LANG_RED_ALT, LANG_YELLOW, LANG_GREEN, LANG_MULTI_COLOR};
+static const WORD s_sizeIds[3] = {
+    IDM_SIZE_LARGE, IDM_SIZE_SMALL, IDM_SIZE_MIXED};
+static const BYTE s_sizeLangs[3] = {
+    LANG_LARGE, LANG_SMALL, LANG_MIXED_SIZE};
+static const WORD s_countIds[3] = {
+    IDM_COUNT_HIGH, IDM_COUNT_NORMAL, IDM_COUNT_LOW};
+static const BYTE s_countLangs[3] = {
+    LANG_COUNT_HIGH, LANG_COUNT_NORMAL, LANG_COUNT_LOW};
+
 void Tray_ShowMenu(void)
 {
     HMENU menu, group, sub;
     POINT pt;
-    int cmd;
+    int cmd, i;
 
     menu = CreatePopupMenu();
     if (menu == NULL)
         return;
 
     /* 常用手势放最上面 */
-    AppendMenuW(menu, Checked(g_app.cfg.shakeZoom), IDM_SHAKE_ZOOM,
-                UI(QUICK_SHAKE));
-    AppendMenuW(menu, Checked(g_app.cfg.locateCtrl), IDM_CTRL_LOCATE,
-                UI(CTRL_LOCATE));
+    AppendToggleItems(menu, s_topTogglesA, 2);
     AppendMenuW(menu, Checked(g_app.pickerActive), IDM_COLOR_PICKER,
                 g_app.pickerActive ? UI(PICKER_STOP) : UI(PICKER_START));
-    AppendMenuW(menu, Checked(g_app.cfg.keyViz), IDM_KEY_VIZ, UI(KEY_VIZ));
-    AppendMenuW(menu, Checked(g_app.cfg.windowReveal), IDM_WINDOW_REVEAL,
-                UI(WINDOW_REVEAL));
+    AppendToggleItems(menu, s_topTogglesB, 2);
 
     AppendMenuW(menu, MF_SEPARATOR, 0, NULL);
 
@@ -110,40 +165,19 @@ void Tray_ShowMenu(void)
 
     /* 粒子效果：开关在上，选项在下，与其他分组保持一致 */
     group = CreateMenu();
-    AppendMenuW(group, Checked(g_app.cfg.particleOn), IDM_STOP, UI(PARTICLES_ON));
-    AppendMenuW(group, Checked(g_app.cfg.idleFade), IDM_FADE_DISABLE,
-                UI(IDLE_PARTICLES));
+    AppendToggleItems(group, s_particleToggles, 2);
     AppendMenuW(group, MF_SEPARATOR, 0, NULL);
     sub = CreateMenu();
-    AppendMenuW(sub, Checked(g_app.cfg.shape & SHAPE_BUBBLE), IDM_SHAPE_BUBBLE, UI(BUBBLE));
-    AppendMenuW(sub, Checked(g_app.cfg.shape & SHAPE_STAR), IDM_SHAPE_STAR, UI(STAR));
-    AppendMenuW(sub, Checked(g_app.cfg.shape & SHAPE_HEART), IDM_SHAPE_HEART, UI(HEART));
-    AppendMenuW(sub, Checked(g_app.cfg.shape & SHAPE_DIAMOND), IDM_SHAPE_DIAMOND, UI(DIAMOND));
-    AppendMenuW(sub, Checked(g_app.cfg.shape & SHAPE_SNOW), IDM_SHAPE_SNOW, UI(SNOW));
-    AppendMenuW(sub, Checked(g_app.cfg.shape & SHAPE_TRIANGLE), IDM_SHAPE_TRIANGLE, UI(TRIANGLE));
+    for (i = 0; i < 6; i++)
+        AppendMenuW(sub, Checked(g_app.cfg.shape & s_shapeBits[i]),
+                    s_shapeIds[i], LangText(s_shapeLangs[i]));
     AppendMenuW(sub, MF_SEPARATOR, 0, NULL);
     AppendMenuW(sub, Checked(g_app.cfg.shape == SHAPE_ALL), IDM_SHAPE_ALL, UI(ALL_SHAPES));
     AppendMenuW(group, MF_POPUP, (UINT_PTR)sub, UI(SHAPE));
 
-    sub = CreateMenu();
-    AppendMenuW(sub, Checked(g_app.cfg.color == COL_CYAN), IDM_COLOR_CYAN, UI(CYAN));
-    AppendMenuW(sub, Checked(g_app.cfg.color == COL_RED), IDM_COLOR_RED, UI(RED_ALT));
-    AppendMenuW(sub, Checked(g_app.cfg.color == COL_YELLOW), IDM_COLOR_YELLOW, UI(YELLOW));
-    AppendMenuW(sub, Checked(g_app.cfg.color == COL_GREEN), IDM_COLOR_GREEN, UI(GREEN));
-    AppendMenuW(sub, Checked(g_app.cfg.color == COL_MULTI), IDM_COLOR_MULTI, UI(MULTI_COLOR));
-    AppendMenuW(group, MF_POPUP, (UINT_PTR)sub, UI(COLOR));
-
-    sub = CreateMenu();
-    AppendMenuW(sub, Checked(g_app.cfg.size == SIZE_LARGE), IDM_SIZE_LARGE, UI(LARGE));
-    AppendMenuW(sub, Checked(g_app.cfg.size == SIZE_SMALL), IDM_SIZE_SMALL, UI(SMALL));
-    AppendMenuW(sub, Checked(g_app.cfg.size == SIZE_MIXED), IDM_SIZE_MIXED, UI(MIXED_SIZE));
-    AppendMenuW(group, MF_POPUP, (UINT_PTR)sub, UI(SIZE));
-
-    sub = CreateMenu();
-    AppendMenuW(sub, Checked(g_app.cfg.count == COUNT_HIGH), IDM_COUNT_HIGH, UI(COUNT_HIGH));
-    AppendMenuW(sub, Checked(g_app.cfg.count == COUNT_NORMAL), IDM_COUNT_NORMAL, UI(COUNT_NORMAL));
-    AppendMenuW(sub, Checked(g_app.cfg.count == COUNT_LOW), IDM_COUNT_LOW, UI(COUNT_LOW));
-    AppendMenuW(group, MF_POPUP, (UINT_PTR)sub, UI(COUNT));
+    AppendEnumMenu(group, LANG_COLOR, s_colorIds, s_colorLangs, 5, g_app.cfg.color);
+    AppendEnumMenu(group, LANG_SIZE, s_sizeIds, s_sizeLangs, 3, g_app.cfg.size);
+    AppendEnumMenu(group, LANG_COUNT, s_countIds, s_countLangs, 3, g_app.cfg.count);
 
     AppendMenuW(menu, MF_POPUP, (UINT_PTR)group, UI(PARTICLE));
 

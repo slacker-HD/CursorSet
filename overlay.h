@@ -3,5 +3,4 @@
 #include "main.h"
 BOOL Overlay_Create(void);
 void Overlay_Destroy(void);
-void Overlay_Update(void);
 #endif

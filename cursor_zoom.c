@@ -102,14 +102,17 @@ static void HideSystemCursors(void)
     }
 }
 
-/* Extract real cursor icon pixels as 32bpp BGRA.
- * AND mask defines shape; colour bitmap defines RGB (alpha is often zero).
- */
+/* Rasterise the real cursor into a 32bpp DIB. Let Windows handle the AND/XOR
+ * mask and high-DPI alpha; reading GetBitmapBits directly is unreliable on
+ * newer cursors whose colour bitmap alpha is zero. */
 static BYTE *CursorPixels(HICON hIcon, int *outW, int *outH, int *hotX, int *hotY)
 {
     ICONINFO ii;
     BITMAP bm;
-    BYTE *out = NULL, *colorBits = NULL, *maskBits = NULL;
+    BITMAPINFO bi;
+    HDC hdc;
+    HBITMAP hbm, oldBmp;
+    BYTE *dibBits = NULL, *maskBits = NULL, *out = NULL;
     int w = 0, h = 0, maskH = 0, stride = 0, x, y;
 
     if (!GetIconInfo(hIcon, &ii))
@@ -117,11 +120,7 @@ static BYTE *CursorPixels(HICON hIcon, int *outW, int *outH, int *hotX, int *hot
     *hotX = ii.xHotspot;
     *hotY = ii.yHotspot;
     if (ii.hbmMask == NULL)
-    {
-        if (ii.hbmColor != NULL)
-            DeleteObject(ii.hbmColor);
-        return NULL;
-    }
+        goto done;
 
     GetObject(ii.hbmMask, sizeof(bm), &bm);
     w = bm.bmWidth;
@@ -136,54 +135,66 @@ static BYTE *CursorPixels(HICON hIcon, int *outW, int *outH, int *hotX, int *hot
     {
         h = maskH / 2;
     }
+    if (w <= 0 || h <= 0)
+        goto done;
     *outW = w;
     *outH = h;
-    stride = ((w + 31) / 32) * 4;
 
+    /* High-DPI 1bpp masks may not be DWORD-aligned; trust the bitmap stride. */
+    stride = bm.bmWidthBytes;
     maskBits = (BYTE *)HeapAlloc(GetProcessHeap(), 0, stride * maskH);
-    out = (BYTE *)HeapAlloc(GetProcessHeap(), 0, w * h * 4);
-    if (maskBits != NULL && out != NULL)
+    if (maskBits != NULL)
+        GetBitmapBits(ii.hbmMask, stride * maskH, maskBits);
+
+    ZeroStruct(&bi, sizeof(bi));
+    bi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+    bi.bmiHeader.biWidth = w;
+    bi.bmiHeader.biHeight = -h;
+    bi.bmiHeader.biPlanes = 1;
+    bi.bmiHeader.biBitCount = 32;
+    bi.bmiHeader.biCompression = BI_RGB;
+
+    hdc = CreateCompatibleDC(NULL);
+    if (hdc == NULL)
+        goto done;
+    hbm = CreateDIBSection(hdc, &bi, DIB_RGB_COLORS, (void **)&dibBits, NULL, 0);
+    if (hbm == NULL || dibBits == NULL)
     {
-        volatile BYTE *z = out;
+        DeleteDC(hdc);
+        goto done;
+    }
+    {
+        volatile BYTE *z = dibBits;
         int k;
         for (k = 0; k < w * h * 4; k++)
             z[k] = 0;
-
-        GetBitmapBits(ii.hbmMask, stride * maskH, maskBits);
-        if (ii.hbmColor != NULL)
-        {
-            colorBits = (BYTE *)HeapAlloc(GetProcessHeap(), 0, w * h * 4);
-            if (colorBits != NULL)
-                GetBitmapBits(ii.hbmColor, w * h * 4, colorBits);
-        }
-
+    }
+    oldBmp = (HBITMAP)SelectObject(hdc, hbm);
+    DrawIconEx(hdc, 0, 0, hIcon, w, h, 0, NULL, DI_NORMAL);
+    SelectObject(hdc, oldBmp);
+    out = (BYTE *)HeapAlloc(GetProcessHeap(), 0, w * h * 4);
+    if (out != NULL)
+    {
         for (y = 0; y < h; y++)
         {
             for (x = 0; x < w; x++)
             {
-                int andBit = (maskBits[y * stride + x / 8] >> (7 - (x % 8))) & 1;
+                BYTE *s = dibBits + (y * w + x) * 4;
                 BYTE *d = out + (y * w + x) * 4;
-                if (andBit)
-                    continue;
-                if (colorBits != NULL)
-                {
-                    BYTE *c = colorBits + (y * w + x) * 4;
-                    d[0] = c[0];
-                    d[1] = c[1];
-                    d[2] = c[2];
-                    d[3] = (c[3] != 0) ? c[3] : 255;
-                }
-                else
-                {
-                    int xorBit = (maskBits[(y + h) * stride + x / 8] >> (7 - (x % 8))) & 1;
-                    d[0] = d[1] = d[2] = (BYTE)(xorBit ? 255 : 0);
-                    d[3] = 255;
-                }
+                int andBit = 0;
+                if (maskBits != NULL)
+                    andBit = (maskBits[y * stride + x / 8] >> (7 - (x % 8))) & 1;
+                d[0] = s[0];
+                d[1] = s[1];
+                d[2] = s[2];
+                d[3] = (BYTE)(andBit ? 0 : 255);
             }
         }
-        if (colorBits != NULL)
-            HeapFree(GetProcessHeap(), 0, colorBits);
     }
+    DeleteObject(hbm);
+    DeleteDC(hdc);
+
+done:
     if (maskBits != NULL)
         HeapFree(GetProcessHeap(), 0, maskBits);
     if (ii.hbmColor != NULL)

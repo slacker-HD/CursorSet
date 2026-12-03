@@ -392,7 +392,6 @@ static LRESULT CALLBACK MainWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         ParticleWindows_Update();
         EffectWindows_Update();
         WindowReveal_Update();
-        Overlay_Update();
         return 0;
     }
 

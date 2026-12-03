@@ -17,8 +17,6 @@
 #define FX_SIZE       152
 #define NEAR_W        360
 #define NEAR_H        260
-#define KEY_W         300
-#define KEY_H         80
 
 typedef struct
 {
@@ -33,11 +31,15 @@ typedef struct
 
 static EffectWin s_hLine, s_vLine, s_highlight;
 static EffectWin s_clickFx[MAX_CLICK_FX];
-static EffectWin s_near, s_key;
+static EffectWin s_near;
 static BOOL s_spotVisible = FALSE;
 static int s_spotLastX = 0, s_spotLastY = 0;
 static DWORD s_spotLastTick = 0;
 static BOOL s_classRegistered = FALSE;
+static BOOL s_keyVisible = FALSE;
+static void PresentOverlay(void);
+static void BeginFullscreenRender(void);
+static void EndFullscreenRender(void);
 
 static LRESULT CALLBACK EffectWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 {
@@ -290,23 +292,20 @@ static void UpdateNearEffects(void)
 
 static void UpdateKeyViz(void)
 {
-    int wx = 24, wy;
     if (!KeyViz_IsActive())
     {
-        if (s_key.used) DestroyOne(&s_key);
+        if (s_keyVisible)
+        {
+            BeginFullscreenRender();
+            EndFullscreenRender();
+            s_keyVisible = FALSE;
+        }
         return;
     }
-    if (!EnsureWindow(&s_key, KEY_W, KEY_H))
-        return;
-    wy = g_app.screenH - 132;
-    Render_SetTarget(s_key.bits, s_key.w, s_key.h);
-    Render_SetOffset(wx, wy);
-    Render_Clear();
+    BeginFullscreenRender();
     Render_KeyViz();
-    Render_SetOffset(0, 0);
-    /* Render_KeyViz draws in virtual-screen coordinates, but SetWindowPos
-       needs absolute screen coordinates (virtual origin may be negative). */
-    Present(&s_key, wx + g_app.screenX, wy + g_app.screenY);
+    EndFullscreenRender();
+    s_keyVisible = TRUE;
 }
 
 static void PresentOverlay(void)
@@ -329,6 +328,19 @@ static void PresentOverlay(void)
                         &ptSrc, 0, &bf, ULW_ALPHA);
 }
 
+static void BeginFullscreenRender(void)
+{
+    Render_SetTarget(g_app.bits, g_app.screenW, g_app.screenH);
+    Render_SetOffset(0, 0);
+    Render_Clear();
+}
+
+static void EndFullscreenRender(void)
+{
+    Render_SetOffset(0, 0);
+    PresentOverlay();
+}
+
 /* The spotlight uses one full-screen layered window. It is only redrawn when
    the cursor actually moves, and at most 30 times per second, so a stationary
    cursor costs nothing and there are no seams between multiple windows. */
@@ -342,10 +354,8 @@ static void UpdateSpotlight(void)
     {
         if (s_spotVisible)
         {
-            Render_SetTarget(g_app.bits, g_app.screenW, g_app.screenH);
-            Render_SetOffset(0, 0);
-            Render_Clear();
-            PresentOverlay();
+            BeginFullscreenRender();
+            EndFullscreenRender();
             s_spotVisible = FALSE;
         }
         return;
@@ -359,12 +369,9 @@ static void UpdateSpotlight(void)
     s_spotLastTick = now;
     s_spotLastX = g_app.cursorX;
     s_spotLastY = g_app.cursorY;
-    Render_SetTarget(g_app.bits, g_app.screenW, g_app.screenH);
-    Render_SetOffset(0, 0);
-    Render_Clear();
+    BeginFullscreenRender();
     Render_Spotlight();
-    Render_SetOffset(0, 0);
-    PresentOverlay();
+    EndFullscreenRender();
     s_spotVisible = TRUE;
 }
 
@@ -376,8 +383,8 @@ void EffectWindows_Update(void)
     UpdateHighlighter();
     UpdateClickFx();
     UpdateNearEffects();
-    UpdateKeyViz();
     UpdateSpotlight();
+    UpdateKeyViz();
 }
 
 void EffectWindows_Destroy(void)
@@ -389,13 +396,10 @@ void EffectWindows_Destroy(void)
     for (i = 0; i < MAX_CLICK_FX; i++)
         if (s_clickFx[i].used) DestroyOne(&s_clickFx[i]);
     if (s_near.used) DestroyOne(&s_near);
-    if (s_key.used) DestroyOne(&s_key);
     if (s_spotVisible && g_app.bits != NULL)
     {
-        Render_SetTarget(g_app.bits, g_app.screenW, g_app.screenH);
-        Render_SetOffset(0, 0);
-        Render_Clear();
-        PresentOverlay();
+        BeginFullscreenRender();
+        EndFullscreenRender();
         s_spotVisible = FALSE;
     }
 }

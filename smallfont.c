@@ -8,27 +8,28 @@ static HFONT GetSmallFont(int scale)
 {
     static HFONT font = NULL;
     static int lastPt = 0;
-    HDC hdc;
     LOGFONTW lf;
     int pt = (scale >= 3) ? 16 : 12;
 
     if (font != NULL && lastPt == pt)
         return font;
-    hdc = GetDC(NULL);
     ZeroStruct(&lf, sizeof(lf));
-    lf.lfHeight = -MulDiv(pt, GetDeviceCaps(hdc, LOGPIXELSY), 72);
+    /* Fixed pixel size: scaling with monitor DPI made fixed-size overlay
+       panels clip or disappear. */
+    lf.lfHeight = -MulDiv(pt, 96, 72);
     lf.lfWeight = FW_NORMAL;
     lf.lfItalic = FALSE;
     lf.lfCharSet = DEFAULT_CHARSET;
     /* Tahoma ships with XP and later; YaHei UI does not exist on XP. */
     WcsCpy(lf.lfFaceName, L"Tahoma");
+    if (font != NULL)
+        DeleteObject(font);
     font = CreateFontIndirectW(&lf);
     if (font == NULL)
     {
         WcsCpy(lf.lfFaceName, L"Arial");
         font = CreateFontIndirectW(&lf);
     }
-    ReleaseDC(NULL, hdc);
     if (font != NULL)
         lastPt = pt;
     return font;

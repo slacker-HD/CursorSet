@@ -9,55 +9,54 @@ static char s_text[32];
 static DWORD s_until = 0;
 static BOOL s_ctrl = FALSE, s_alt = FALSE, s_shift = FALSE;
 
-typedef struct
-{
-    BYTE vk;
-    const char *name;
-} KeyName;
+/* ASCII names keep the existing tiny text renderer happy on XP.
+ * Split tables avoid 3 bytes padding per entry on high key counts. */
+static const BYTE g_keyVks[] = {
+    VK_BACK, VK_TAB, VK_RETURN, VK_SPACE, VK_ESCAPE,
+    VK_F1, VK_F2, VK_F3, VK_F4, VK_F5, VK_F6, VK_F7, VK_F8,
+    VK_F9, VK_F10, VK_F11, VK_F12, VK_F13, VK_F14, VK_F15, VK_F16,
+    VK_F17, VK_F18, VK_F19, VK_F20, VK_F21, VK_F22, VK_F23, VK_F24,
+    VK_LEFT, VK_RIGHT, VK_UP, VK_DOWN, VK_INSERT, VK_DELETE,
+    VK_HOME, VK_END, VK_PRIOR, VK_NEXT,
+    VK_CAPITAL, VK_SCROLL, VK_PAUSE, VK_SNAPSHOT, VK_APPS,
+    VK_LWIN, VK_RWIN,
+    VK_NUMPAD0, VK_NUMPAD1, VK_NUMPAD2, VK_NUMPAD3, VK_NUMPAD4,
+    VK_NUMPAD5, VK_NUMPAD6, VK_NUMPAD7, VK_NUMPAD8, VK_NUMPAD9,
+    VK_ADD, VK_SUBTRACT, VK_MULTIPLY, VK_DIVIDE, VK_DECIMAL, VK_SEPARATOR,
+    VK_OEM_MINUS, VK_OEM_PLUS, VK_OEM_1, VK_OEM_COMMA, VK_OEM_PERIOD,
+    VK_OEM_2, VK_OEM_3, VK_OEM_4, VK_OEM_5, VK_OEM_6, VK_OEM_7, VK_OEM_102,
+    VK_VOLUME_MUTE, VK_VOLUME_DOWN, VK_VOLUME_UP,
+    VK_MEDIA_NEXT_TRACK, VK_MEDIA_PREV_TRACK, VK_MEDIA_STOP, VK_MEDIA_PLAY_PAUSE,
+    VK_BROWSER_BACK, VK_BROWSER_FORWARD, VK_BROWSER_REFRESH, VK_BROWSER_HOME,
+    VK_BROWSER_SEARCH, VK_BROWSER_FAVORITES,
+    VK_LAUNCH_MAIL, VK_LAUNCH_MEDIA_SELECT, VK_LAUNCH_APP1, VK_LAUNCH_APP2};
 
-/* ASCII names keep the existing tiny text renderer happy on XP. */
-static const KeyName g_keyNames[] = {
-    {VK_BACK, "Back"}, {VK_TAB, "Tab"}, {VK_RETURN, "Enter"},
-    {VK_SPACE, "Space"}, {VK_ESCAPE, "Esc"},
-    {VK_F1, "F1"}, {VK_F2, "F2"}, {VK_F3, "F3"}, {VK_F4, "F4"},
-    {VK_F5, "F5"}, {VK_F6, "F6"}, {VK_F7, "F7"}, {VK_F8, "F8"},
-    {VK_F9, "F9"}, {VK_F10, "F10"}, {VK_F11, "F11"}, {VK_F12, "F12"},
-    {VK_F13, "F13"}, {VK_F14, "F14"}, {VK_F15, "F15"}, {VK_F16, "F16"},
-    {VK_F17, "F17"}, {VK_F18, "F18"}, {VK_F19, "F19"}, {VK_F20, "F20"},
-    {VK_F21, "F21"}, {VK_F22, "F22"}, {VK_F23, "F23"}, {VK_F24, "F24"},
-    {VK_LEFT, "Left"}, {VK_RIGHT, "Right"}, {VK_UP, "Up"}, {VK_DOWN, "Down"},
-    {VK_INSERT, "Ins"}, {VK_DELETE, "Del"}, {VK_HOME, "Home"}, {VK_END, "End"},
-    {VK_PRIOR, "PgUp"}, {VK_NEXT, "PgDn"},
-    {VK_CAPITAL, "Caps"}, {VK_SCROLL, "ScrLk"}, {VK_PAUSE, "Pause"},
-    {VK_SNAPSHOT, "PrtSc"}, {VK_APPS, "Menu"},
-    {VK_LWIN, "Win"}, {VK_RWIN, "Win"},
-    {VK_NUMPAD0, "Num0"}, {VK_NUMPAD1, "Num1"}, {VK_NUMPAD2, "Num2"},
-    {VK_NUMPAD3, "Num3"}, {VK_NUMPAD4, "Num4"}, {VK_NUMPAD5, "Num5"},
-    {VK_NUMPAD6, "Num6"}, {VK_NUMPAD7, "Num7"}, {VK_NUMPAD8, "Num8"},
-    {VK_NUMPAD9, "Num9"}, {VK_ADD, "Num+"}, {VK_SUBTRACT, "Num-"},
-    {VK_MULTIPLY, "Num*"}, {VK_DIVIDE, "Num/"}, {VK_DECIMAL, "Num."},
-    {VK_SEPARATOR, "Num,"},
-    {VK_OEM_MINUS, "-"}, {VK_OEM_PLUS, "="}, {VK_OEM_1, ";"},
-    {VK_OEM_COMMA, ","}, {VK_OEM_PERIOD, "."},
-    {VK_OEM_2, "/"}, {VK_OEM_3, "`"}, {VK_OEM_4, "["},
-    {VK_OEM_5, "\\"}, {VK_OEM_6, "]"}, {VK_OEM_7, "'"},
-    {VK_OEM_102, "\\"},
-    {VK_VOLUME_MUTE, "Mute"}, {VK_VOLUME_DOWN, "Vol-"},
-    {VK_VOLUME_UP, "Vol+"}, {VK_MEDIA_NEXT_TRACK, "Next"},
-    {VK_MEDIA_PREV_TRACK, "Prev"}, {VK_MEDIA_STOP, "Stop"},
-    {VK_MEDIA_PLAY_PAUSE, "Play"},
-    {VK_BROWSER_BACK, "Back"}, {VK_BROWSER_FORWARD, "Fwd"},
-    {VK_BROWSER_REFRESH, "Refresh"}, {VK_BROWSER_HOME, "Home"},
-    {VK_BROWSER_SEARCH, "Search"}, {VK_BROWSER_FAVORITES, "Fav"},
-    {VK_LAUNCH_MAIL, "Mail"}, {VK_LAUNCH_MEDIA_SELECT, "Media"},
-    {VK_LAUNCH_APP1, "App1"}, {VK_LAUNCH_APP2, "App2"}};
+static const char *const g_keyNames[] = {
+    "Back", "Tab", "Enter", "Space", "Esc",
+    "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8",
+    "F9", "F10", "F11", "F12", "F13", "F14", "F15", "F16",
+    "F17", "F18", "F19", "F20", "F21", "F22", "F23", "F24",
+    "Left", "Right", "Up", "Down", "Ins", "Del",
+    "Home", "End", "PgUp", "PgDn",
+    "Caps", "ScrLk", "Pause", "PrtSc", "Menu",
+    "Win", "Win",
+    "Num0", "Num1", "Num2", "Num3", "Num4",
+    "Num5", "Num6", "Num7", "Num8", "Num9",
+    "Num+", "Num-", "Num*", "Num/", "Num.", "Num,",
+    "-", "=", ";", ",", ".",
+    "/", "`", "[", "\\", "]", "'", "\\",
+    "Mute", "Vol-", "Vol+",
+    "Next", "Prev", "Stop", "Play",
+    "Back", "Fwd", "Refresh", "Home",
+    "Search", "Fav",
+    "Mail", "Media", "App1", "App2"};
 
 static const char *KeyNameFor(DWORD vk)
 {
     int i;
-    for (i = 0; i < (int)(sizeof(g_keyNames) / sizeof(g_keyNames[0])); i++)
-        if (g_keyNames[i].vk == (BYTE)vk)
-            return g_keyNames[i].name;
+    for (i = 0; i < (int)(sizeof(g_keyVks) / sizeof(g_keyVks[0])); i++)
+        if (g_keyVks[i] == (BYTE)vk)
+            return g_keyNames[i];
     return NULL;
 }
 
@@ -126,14 +125,36 @@ BOOL KeyViz_IsActive(void)
     return s_text[0] != 0 && GetTickCount() < s_until;
 }
 
+void KeyViz_PanelOrigin(int *x, int *y)
+{
+    POINT pt;
+    MONITORINFO mi;
+    HMONITOR mon;
+
+    pt.x = g_app.cursorX;
+    pt.y = g_app.cursorY;
+    mon = MonitorFromPoint(pt, MONITOR_DEFAULTTOPRIMARY);
+    ZeroStruct(&mi, sizeof(mi));
+    mi.cbSize = sizeof(mi);
+    if (mon != NULL && GetMonitorInfoW(mon, &mi))
+    {
+        *x = mi.rcWork.left - g_app.screenX + 24;
+        *y = mi.rcWork.bottom - g_app.screenY - 132;
+    }
+    else
+    {
+        *x = 24;
+        *y = g_app.screenH - 132;
+    }
+}
+
 void Render_KeyViz(void)
 {
     int i, x, y, len = 0;
     if (GetTickCount() >= s_until || s_text[0] == 0)
         return;
     while (s_text[len] != 0) len++;
-    x = 24;
-    y = g_app.screenH - 132;
+    KeyViz_PanelOrigin(&x, &y);
     /* Opaque dark backing: a translucent white panel is invisible on XP's
        light/grey desktop backgrounds. */
     for (i = 0; i < 56; i++)
