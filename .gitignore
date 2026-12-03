@@ -1,0 +1,33 @@
+# WorkBuddy working files
+.workbuddy/
+
+# VS Code local settings
+.vscode/
+
+# Build outputs
+build/
+*.exe
+*.obj
+*.res
+*.pdb
+*.ilk
+*.idb
+*.exp
+*.lib
+*.map
+*.tlog
+*.log
+
+# MSVC / nmake intermediates
+*.pch
+*.pdb.lock
+*.VC.db
+*.VC.opendb
+*.sdf
+*.opensdf
+*.lastbuildstate
+*.unsuccessfulbuild
+
+# Windows shell files
+Thumbs.db
+Desktop.ini

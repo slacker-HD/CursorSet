@@ -1,0 +1,170 @@
+/* CursorSet - shared definitions. Pure Win32 C, no CRT. */
+#ifndef MAIN_H
+#define MAIN_H
+
+#include <windows.h>
+#include <shellapi.h>
+#include "resource.h"
+
+#define APP_TITLE L"CursorSet"
+#define APP_HOMEPAGE L"https://www.hudi.site"
+#define APP_CLASS L"CursorSetMain"
+#define OVERLAY_CLASS L"CursorSetOverlay"
+#define MAX_PARTICLES 64
+#define MAX_CLICK_FX 24
+#define WM_APP_TRAY (WM_APP + 1)
+#define WM_APP_TICK (WM_APP + 2)
+#define TRAY_ID 1
+
+typedef enum
+{
+    SHAPE_BUBBLE   = 0x01,
+    SHAPE_STAR     = 0x02,
+    SHAPE_HEART    = 0x04,
+    SHAPE_DIAMOND  = 0x08,
+    SHAPE_SNOW     = 0x10,
+    SHAPE_TRIANGLE = 0x20,
+    SHAPE_ALL      = 0x3f
+} ShapeMode;
+typedef enum
+{
+    COL_CYAN,
+    COL_RED,
+    COL_YELLOW,
+    COL_GREEN,
+    COL_MULTI
+} ColorMode;
+typedef enum
+{
+    SIZE_LARGE,
+    SIZE_SMALL,
+    SIZE_MIXED
+} SizeMode;
+typedef enum
+{
+    COUNT_HIGH,
+    COUNT_NORMAL,
+    COUNT_LOW
+} CountMode;
+
+#define PAL_WHITE 0
+#define PAL_RED 1
+#define PAL_GREEN 2
+#define PAL_BLUE 3
+#define PAL_YELLOW 4
+#define PAL_CYAN 5
+#define PAL_MAGENTA 6
+#define PAL_ORANGE 7
+#define PALETTE_COUNT 8
+
+#define FX_LEFT       0
+#define FX_RIGHT      1
+#define FX_MIDDLE     2
+#define FX_WHEEL_UP   3
+#define FX_WHEEL_DOWN 4
+#define FX_DRAG       5
+#define FX_DOUBLE     6
+#define FX_LONG       7
+#define FX_COUNT      8
+
+typedef struct
+{
+    ShapeMode shape;
+    ColorMode color;
+    SizeMode size;
+    CountMode count;
+    BOOL idleFade;
+    int maxStars;
+    int posX, posY;
+    BOOL shakeZoom;
+    BOOL crosshair;
+    BOOL highlighter;
+    BOOL clickFx;
+    BOOL spotlight;
+    BOOL locateCtrl;
+    BOOL keyViz;
+    BOOL windowReveal;
+    BOOL particleOn;
+    int autoButton;      /* 0=left, 1=right, 2=middle */
+    int autoInterval;    /* milliseconds, >= 50 */
+    int autoCount;       /* 0 = unlimited */
+    int autoPattern;     /* 0=single, 1=double, 2=triple */
+    int autoHoldMs;      /* button down hold time, 0 = instant */
+    BOOL autoCountdown;  /* 3-2-1 before first click */
+    int autoHotkeyMod;   /* bits: 1=Ctrl, 2=Shift, 4=Alt */
+    int autoHotkeyVk;
+    int crosshairColor;
+    int highlighterColor;
+    int clickLeftColor;
+    int clickRightColor;
+    int clickMiddleColor;
+    int wheelUpColor;
+    int wheelDownColor;
+    int dragColor;
+    int doubleColor;
+    int longColor;
+} Config;
+
+typedef struct
+{
+    int x, y;
+    int vx, vy;
+    int age, life;
+    int size;
+    int shape; /* SHAPE_BUBBLE / SHAPE_STAR */
+    COLORREF rgb;
+    int alpha;
+    BOOL alive;
+} Particle;
+
+typedef struct
+{
+    int x, y;
+    int age, life;
+    int kind;   /* FX_* */
+    BOOL alive;
+} ClickEffect;
+
+typedef struct
+{
+    HINSTANCE hInst;
+    HWND hwndMain;
+    HWND hwndOverlay;
+    HICON hTrayOn;
+    HDC hdcMem;
+    HBITMAP hDib;
+    HBITMAP hOldBmp;
+    BYTE *bits;
+    int screenW, screenH;
+    int screenX, screenY;
+    Particle particles[MAX_PARTICLES];
+    ClickEffect clickFx[MAX_CLICK_FX];
+    int cursorX, cursorY;
+    int lastX, lastY;
+    BOOL cursorIdle;
+    DWORD lastMoveTick;
+    Config cfg;
+    BOOL running;
+    BOOL menuOpen;
+    BOOL modalOpen;
+    HANDLE hStopEvent;
+    HANDLE hThread;
+    DWORD seed;
+    DWORD zoomStart, zoomUntil;
+    DWORD locateUntil;
+    BOOL pickerActive;
+    COLORREF pickerColor;
+    DWORD pickerUntil;
+    BOOL autoRunning;
+} App;
+
+extern App g_app;
+
+/* main.c */
+int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrev, LPSTR cmd, int show);
+void AutoClick_Toggle(void);
+void AutoClick_Stop(void);
+void AutoClick_ConfigChanged(void);
+void AutoClick_ShowOptions(void);
+
+#endif

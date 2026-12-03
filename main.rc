@@ -1,0 +1,5 @@
+#pragma code_page(65001)
+#include "resource.h"
+#include <windows.h>
+
+IDI_TRAY_ON  ICON  "tray1.ico"

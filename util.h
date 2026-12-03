@@ -1,0 +1,14 @@
+#ifndef UTIL_H
+#define UTIL_H
+
+#include "main.h"
+
+int  WcsLen(const WCHAR *s);
+void WcsCpy(WCHAR *d, const WCHAR *s);
+void WcsCat(WCHAR *d, const WCHAR *s);
+void WcsGetDir(const WCHAR *path, WCHAR *out, int outLen);
+void ZeroStruct(void *p, int n);
+int  EffectDpiAtCursor(void);
+int  EffectScale(int value);
+
+#endif

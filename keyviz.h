@@ -1,0 +1,7 @@
+#ifndef KEYVIZ_H
+#define KEYVIZ_H
+#include "main.h"
+void KeyViz_OnKey(DWORD vk, BOOL down);
+void Render_KeyViz(void);
+BOOL KeyViz_IsActive(void);
+#endif
