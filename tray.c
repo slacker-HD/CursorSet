@@ -228,6 +228,35 @@ void Tray_Command(WORD id)
     static const BYTE shapeBits[7] = {
         SHAPE_BUBBLE, SHAPE_STAR, 0, SHAPE_HEART,
         SHAPE_DIAMOND, SHAPE_SNOW, SHAPE_TRIANGLE};
+    static const WORD toggleIds[] = {
+        IDM_FADE_DISABLE, IDM_STOP, IDM_SHAKE_ZOOM, IDM_CTRL_LOCATE,
+        IDM_KEY_VIZ, IDM_WINDOW_REVEAL, IDM_CROSSHAIR,
+        IDM_HIGHLIGHTER, IDM_SPOTLIGHT, IDM_CLICK_FX};
+    static const BYTE toggleOffsets[] = {
+        offsetof(Config, idleFade), offsetof(Config, particleOn),
+        offsetof(Config, shakeZoom), offsetof(Config, locateCtrl),
+        offsetof(Config, keyViz), offsetof(Config, windowReveal),
+        offsetof(Config, crosshair), offsetof(Config, highlighter),
+        offsetof(Config, spotlight), offsetof(Config, clickFx)};
+    int i;
+
+    for (i = 0; i < (int)(sizeof(toggleIds) / sizeof(toggleIds[0])); i++)
+    {
+        if (id != toggleIds[i])
+            continue;
+        {
+            BOOL *flag = (BOOL *)((BYTE *)&g_app.cfg + toggleOffsets[i]);
+            *flag = !*flag;
+            if (id == IDM_STOP && !*flag)
+                Particles_Reset();
+            else if (id == IDM_SHAKE_ZOOM && !*flag)
+                Render_CursorZoomReset();
+            else if (id == IDM_CLICK_FX && !*flag)
+                ClickEffects_Reset();
+        }
+        Config_Save();
+        return;
+    }
 
     if (id >= IDM_SHAPE_BUBBLE && id <= IDM_SHAPE_TRIANGLE)
     {
@@ -270,44 +299,8 @@ void Tray_Command(WORD id)
         g_app.cfg.shape = (g_app.cfg.shape == SHAPE_ALL) ? SHAPE_BUBBLE : SHAPE_ALL;
         break;
 
-    case IDM_FADE_DISABLE:
-        g_app.cfg.idleFade = !g_app.cfg.idleFade;
-        break;
-    case IDM_STOP:
-        g_app.cfg.particleOn = !g_app.cfg.particleOn;
-        if (!g_app.cfg.particleOn)
-            Particles_Reset();
-        break;
-    case IDM_SHAKE_ZOOM:
-        g_app.cfg.shakeZoom = !g_app.cfg.shakeZoom;
-        if (!g_app.cfg.shakeZoom)
-            Render_CursorZoomReset();
-        break;
-    case IDM_CTRL_LOCATE:
-        g_app.cfg.locateCtrl = !g_app.cfg.locateCtrl;
-        break;
     case IDM_COLOR_PICKER:
         Picker_Toggle();
-        break;
-    case IDM_KEY_VIZ:
-        g_app.cfg.keyViz = !g_app.cfg.keyViz;
-        break;
-    case IDM_WINDOW_REVEAL:
-        g_app.cfg.windowReveal = !g_app.cfg.windowReveal;
-        break;
-    case IDM_CROSSHAIR:
-        g_app.cfg.crosshair = !g_app.cfg.crosshair;
-        break;
-    case IDM_HIGHLIGHTER:
-        g_app.cfg.highlighter = !g_app.cfg.highlighter;
-        break;
-    case IDM_SPOTLIGHT:
-        g_app.cfg.spotlight = !g_app.cfg.spotlight;
-        break;
-    case IDM_CLICK_FX:
-        g_app.cfg.clickFx = !g_app.cfg.clickFx;
-        if (!g_app.cfg.clickFx)
-            ClickEffects_Reset();
         break;
 
     case IDM_AUTOCLICK:

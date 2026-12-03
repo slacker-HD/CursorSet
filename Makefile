@@ -32,6 +32,14 @@ OUTDIR = build\$(ARCH_DIR)\$(CONFIG_DIR)
 EXE    = $(OUTDIR)\cursorset.exe
 RES    = $(OUTDIR)\main.res
 
+!IF "$(CONFIG)" == "release"
+PDB_CFLAGS   =
+PDB_LDFLAGS  =
+!ELSE
+PDB_CFLAGS   = /Fd$(OUTDIR)\cursorset.pdb
+PDB_LDFLAGS  = /PDB:$(OUTDIR)\cursorset.pdb
+!ENDIF
+
 SRCS = main.c config.c tray.c autoclick_dialog.c overlay.c particles.c particle_window.c effect_window.c blend.c palette.c particle_render.c cursor_zoom.c clickfx.c spotlight.c color_picker.c keyviz.c smallfont.c window_reveal.c about.c util.c lang.c
 HDRS = main.h resource.h util.h config.h tray.h autoclick_dialog.h overlay.h particles.h particle_window.h effect_window.h blend.h palette.h particle_render.h cursor_zoom.h clickfx.h spotlight.h color_picker.h keyviz.h smallfont.h window_reveal.h about.h lang.h
 RCS  = main.rc
@@ -46,7 +54,7 @@ all: $(EXE)
 $(EXE): $(SRCS) $(HDRS) $(RCS) $(ICOS) Makefile
 	@if not exist "$(OUTDIR)" mkdir "$(OUTDIR)"
 	@rc /nologo /i . /fo $(RES) $(RCS)
-	@cl.exe $(MY_CFLAGS) /Fo$(OUTDIR)\ /Fd$(OUTDIR)\cursorset.pdb /Fe$(EXE) $(SRCS) /link /PDB:$(OUTDIR)\cursorset.pdb $(SUBSYS) /ENTRY:EntryPoint /OPT:REF /OPT:ICF /MERGE:.rdata=.text /MERGE:.00cfg=.text $(EXTRA_LDFLAGS) $(LIBS) $(RES)
+	@cl.exe $(MY_CFLAGS) $(PDB_CFLAGS) /Fo$(OUTDIR)\ /Fe$(EXE) $(SRCS) /link $(PDB_LDFLAGS) $(SUBSYS) /ENTRY:EntryPoint /OPT:REF /OPT:ICF /MERGE:.rdata=.text /MERGE:.00cfg=.text $(EXTRA_LDFLAGS) $(LIBS) $(RES)
 	@echo [$(ARCH_DIR)\$(CONFIG_DIR)] built $(EXE)
 
 clean:
