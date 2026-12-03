@@ -162,10 +162,10 @@ static LRESULT CALLBACK DlgProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
                     180, 112, 170, 22, ED_HOLD);
 
         MakeControl(hwnd, 0, L"STATIC", UI(DLG_PATTERN), 0,
-                    16, 148, 60, 18, 105);
+                    16, 148, 150, 18, 105);
         ctrl = MakeControl(hwnd, 0, L"COMBOBOX", L"",
                            WS_TABSTOP | CBS_DROPDOWNLIST | CBS_HASSTRINGS,
-                           90, 144, 120, 100, CB_PATTERN);
+                           180, 144, 170, 100, CB_PATTERN);
         SendMessageW(ctrl, CB_ADDSTRING, 0, (LPARAM)UI(PATTERN_SINGLE));
         SendMessageW(ctrl, CB_ADDSTRING, 0, (LPARAM)UI(PATTERN_DOUBLE));
         SendMessageW(ctrl, CB_ADDSTRING, 0, (LPARAM)UI(PATTERN_TRIPLE));
