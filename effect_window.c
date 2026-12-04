@@ -32,11 +32,12 @@ typedef struct
 static EffectWin s_hLine, s_vLine, s_highlight;
 static EffectWin s_clickFx[MAX_CLICK_FX];
 static EffectWin s_near;
-static BOOL s_spotVisible = FALSE;
-static int s_spotLastX = 0, s_spotLastY = 0;
-static DWORD s_spotLastTick = 0;
 static BOOL s_classRegistered = FALSE;
-static BOOL s_keyVisible = FALSE;
+static BOOL s_fullVisible = FALSE;
+static int s_spotLastX = -1, s_spotLastY = -1;
+static DWORD s_fullLastTick = 0;
+static DWORD s_lastKeyStamp = 0;
+static BOOL s_spotWasOn = FALSE;
 static void PresentOverlay(void);
 static void BeginFullscreenRender(void);
 static void EndFullscreenRender(void);
@@ -290,24 +291,6 @@ static void UpdateNearEffects(void)
     Present(&s_near, wx, wy);
 }
 
-static void UpdateKeyViz(void)
-{
-    if (!KeyViz_IsActive())
-    {
-        if (s_keyVisible)
-        {
-            BeginFullscreenRender();
-            EndFullscreenRender();
-            s_keyVisible = FALSE;
-        }
-        return;
-    }
-    BeginFullscreenRender();
-    Render_KeyViz();
-    EndFullscreenRender();
-    s_keyVisible = TRUE;
-}
-
 static void PresentOverlay(void)
 {
     BLENDFUNCTION bf;
@@ -341,38 +324,59 @@ static void EndFullscreenRender(void)
     PresentOverlay();
 }
 
-/* The spotlight uses one full-screen layered window. It is only redrawn when
-   the cursor actually moves, and at most 30 times per second, so a stationary
-   cursor costs nothing and there are no seams between multiple windows. */
-static void UpdateSpotlight(void)
+/* Spotlight and KeyViz share the one full-screen layered window. They must be
+ * composed in a single pass, otherwise whichever draws last wipes the other. */
+static void UpdateFullscreenEffects(void)
 {
-    BOOL on = g_app.cfg.spotlight ||
-              (g_app.locateUntil != 0 && GetTickCount() < g_app.locateUntil);
+    BOOL spotOn = g_app.cfg.spotlight ||
+                  (g_app.locateUntil != 0 && GetTickCount() < g_app.locateUntil);
+    BOOL keyOn = KeyViz_IsActive();
+    DWORD stamp = KeyViz_GetStamp();
     DWORD now = GetTickCount();
+    BOOL dirty = FALSE;
 
-    if (!on)
+    if (!spotOn && !keyOn)
     {
-        if (s_spotVisible)
+        if (s_fullVisible)
         {
             BeginFullscreenRender();
             EndFullscreenRender();
-            s_spotVisible = FALSE;
+            s_fullVisible = FALSE;
+            s_spotWasOn = FALSE;
+            s_spotLastX = -1;
+            s_spotLastY = -1;
         }
+        s_lastKeyStamp = 0;
         return;
     }
-    if (s_spotVisible && g_app.cursorX == s_spotLastX &&
-        g_app.cursorY == s_spotLastY)
+    if (!s_fullVisible || spotOn != s_spotWasOn)
+        dirty = TRUE;
+    if (spotOn && (g_app.cursorX != s_spotLastX || g_app.cursorY != s_spotLastY))
+        dirty = TRUE;
+    if (keyOn && stamp != s_lastKeyStamp)
+        dirty = TRUE;
+    if (!keyOn && s_lastKeyStamp != 0)
+        dirty = TRUE;
+    if (!dirty)
         return;
-    if (s_spotVisible && now - s_spotLastTick < 30)
+    if (s_fullVisible && now - s_fullLastTick < 30)
         return;
 
-    s_spotLastTick = now;
-    s_spotLastX = g_app.cursorX;
-    s_spotLastY = g_app.cursorY;
+    s_fullLastTick = now;
+    s_spotWasOn = spotOn;
+    if (spotOn)
+    {
+        s_spotLastX = g_app.cursorX;
+        s_spotLastY = g_app.cursorY;
+    }
     BeginFullscreenRender();
-    Render_Spotlight();
+    if (spotOn)
+        Render_Spotlight();
+    if (keyOn)
+        Render_KeyViz();
     EndFullscreenRender();
-    s_spotVisible = TRUE;
+    s_lastKeyStamp = keyOn ? stamp : 0;
+    s_fullVisible = TRUE;
 }
 
 void EffectWindows_Update(void)
@@ -383,8 +387,7 @@ void EffectWindows_Update(void)
     UpdateHighlighter();
     UpdateClickFx();
     UpdateNearEffects();
-    UpdateSpotlight();
-    UpdateKeyViz();
+    UpdateFullscreenEffects();
 }
 
 void EffectWindows_Destroy(void)
@@ -396,10 +399,10 @@ void EffectWindows_Destroy(void)
     for (i = 0; i < MAX_CLICK_FX; i++)
         if (s_clickFx[i].used) DestroyOne(&s_clickFx[i]);
     if (s_near.used) DestroyOne(&s_near);
-    if (s_spotVisible && g_app.bits != NULL)
+    if (s_fullVisible && g_app.bits != NULL)
     {
         BeginFullscreenRender();
         EndFullscreenRender();
-        s_spotVisible = FALSE;
+        s_fullVisible = FALSE;
     }
 }

@@ -7,6 +7,7 @@
 
 static char s_text[32];
 static DWORD s_until = 0;
+static DWORD s_stamp = 0;
 static BOOL s_ctrl = FALSE, s_alt = FALSE, s_shift = FALSE;
 
 /* ASCII names keep the existing tiny text renderer happy on XP.
@@ -76,6 +77,7 @@ static void SetText(const char *prefix, const char *key)
     while (*key && i < 28) s_text[i++] = *key++;
     s_text[i] = 0;
     s_until = GetTickCount() + 1200;
+    s_stamp++;
 }
 
 void KeyViz_OnKey(DWORD vk, BOOL down)
@@ -123,6 +125,11 @@ void KeyViz_OnKey(DWORD vk, BOOL down)
 BOOL KeyViz_IsActive(void)
 {
     return s_text[0] != 0 && GetTickCount() < s_until;
+}
+
+DWORD KeyViz_GetStamp(void)
+{
+    return s_stamp;
 }
 
 void KeyViz_PanelOrigin(int *x, int *y)
