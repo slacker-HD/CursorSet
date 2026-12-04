@@ -84,6 +84,7 @@ typedef struct
     BOOL locateCtrl;
     BOOL keyViz;
     BOOL windowReveal;
+    BOOL cursorWrap;
     BOOL particleOn;
     int lang;           /* 0=Simplified Chinese, 1=English */
     int autoButton;      /* 0=left, 1=right, 2=middle */

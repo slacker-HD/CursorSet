@@ -59,6 +59,7 @@ void Config_Init(void)
     g_app.cfg.locateCtrl = TRUE;
     g_app.cfg.keyViz = TRUE;
     g_app.cfg.windowReveal = TRUE;
+    g_app.cfg.cursorWrap = FALSE;
     g_app.cfg.particleOn = TRUE;
     g_app.cfg.lang = 0;
     g_app.cfg.autoButton = 0;
@@ -111,6 +112,7 @@ static const ScalarCfg g_boolCfg[] = {
     {L"CtrlLocate", TRUE, offsetof(Config, locateCtrl)},
     {L"KeyViz", TRUE, offsetof(Config, keyViz)},
     {L"WindowReveal", TRUE, offsetof(Config, windowReveal)},
+    {L"CursorWrap", FALSE, offsetof(Config, cursorWrap)},
     {L"ParticleOn", TRUE, offsetof(Config, particleOn)}};
 
 static const ScalarCfg g_colorCfg[] = {
@@ -154,6 +156,9 @@ void Config_Load(void)
     g_app.cfg.count = (v >= 0 && v <= 2) ? (CountMode)(2 - v) : COUNT_NORMAL;
     for (v = 0; v < ARRAY_LEN(g_boolCfg); v++)
         CFG_INT(g_boolCfg[v].offset) = GetInt(g_boolCfg[v].key, g_boolCfg[v].def) != 0;
+    /* CursorWrap owns the screen edge; WindowReveal cannot use it at the same time. */
+    if (g_app.cfg.cursorWrap && g_app.cfg.windowReveal)
+        g_app.cfg.windowReveal = FALSE;
     for (v = 0; v < ARRAY_LEN(g_colorCfg); v++)
     {
         int color = GetInt(g_colorCfg[v].key, g_colorCfg[v].def);

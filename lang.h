@@ -27,6 +27,7 @@
     X(PICKER_START, L"启动屏幕取色", L"Start color picker") \
     X(KEY_VIZ, L"按键可视化", L"Key visualization") \
     X(WINDOW_REVEAL, L"边缘移出窗口回拉", L"Pull window from edge") \
+    X(CURSOR_WRAP, L"鼠标边缘环绕", L"Cursor wrap") \
     X(AUTO_STOP, L"停止自动点击", L"Stop auto click") \
     X(AUTO_START, L"启动自动点击", L"Start auto click") \
     X(AUTO_SETTINGS, L"自动点击设置...", L"Auto click settings...") \

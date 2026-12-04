@@ -11,6 +11,7 @@
 #include "blend.h"
 #include "particle_render.h"
 #include "cursor_zoom.h"
+#include "cursor_wrap.h"
 #include "clickfx.h"
 #include "spotlight.h"
 #include "color_picker.h"
@@ -256,17 +257,17 @@ static void AutoClick_Tick(void)
 
 static LRESULT CALLBACK MouseHookProc(int nCode, WPARAM wParam, LPARAM lParam)
 {
-    if (nCode >= 0 && lParam != 0 &&
-        (((MSLLHOOKSTRUCT *)lParam)->flags & LLMHF_INJECTED))
+    MSLLHOOKSTRUCT *ms = (MSLLHOOKSTRUCT *)lParam;
+
+    if (nCode < 0 || lParam == 0)
         return CallNextHookEx(g_mouseHook, nCode, wParam, lParam);
-    if (nCode >= 0 && g_app.pickerActive && wParam == WM_LBUTTONDOWN)
+    if (g_app.pickerActive && wParam == WM_LBUTTONDOWN)
     {
         if (Picker_HandleMouseDown())
             return 1;
     }
-    if (nCode >= 0 && wParam == WM_MOUSEWHEEL)
+    if (wParam == WM_MOUSEWHEEL)
     {
-        MSLLHOOKSTRUCT *ms = (MSLLHOOKSTRUCT *)lParam;
         int delta = (int)(short)HIWORD(ms->mouseData);
         if (g_app.cfg.clickFx)
         {
@@ -372,6 +373,11 @@ static LRESULT CALLBACK MainWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 {
     switch (msg)
     {
+    case WM_DISPLAYCHANGE:
+        CursorWrap_UpdateMonitors();
+        CursorWrap_ResetState();
+        return 0;
+
     case WM_APP_TRAY:
         if (lp == WM_RBUTTONUP || lp == WM_LBUTTONDBLCLK)
             Tray_ShowMenu();
@@ -386,6 +392,7 @@ static LRESULT CALLBACK MainWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         if (dt > 100)
             dt = 100;
         s_particleTick = now;
+        CursorWrap_Poll();
         Particles_Update(dt);
         PollKeyboard();
         AutoClick_Tick();

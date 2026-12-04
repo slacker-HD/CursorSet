@@ -4,6 +4,7 @@
 #include "tray.h"
 #include "particles.h"
 #include "cursor_zoom.h"
+#include "cursor_wrap.h"
 #include "clickfx.h"
 #include "color_picker.h"
 #include "window_reveal.h"
@@ -87,7 +88,8 @@ static const MenuToggle s_topTogglesA[] = {
     {IDM_CTRL_LOCATE, offsetof(Config, locateCtrl), LANG_CTRL_LOCATE}};
 static const MenuToggle s_topTogglesB[] = {
     {IDM_KEY_VIZ, offsetof(Config, keyViz), LANG_KEY_VIZ},
-    {IDM_WINDOW_REVEAL, offsetof(Config, windowReveal), LANG_WINDOW_REVEAL}};
+    {IDM_WINDOW_REVEAL, offsetof(Config, windowReveal), LANG_WINDOW_REVEAL},
+    {IDM_CURSOR_WRAP, offsetof(Config, cursorWrap), LANG_CURSOR_WRAP}};
 static const MenuToggle s_particleToggles[] = {
     {IDM_STOP, offsetof(Config, particleOn), LANG_PARTICLES_ON},
     {IDM_FADE_DISABLE, offsetof(Config, idleFade), LANG_IDLE_PARTICLES}};
@@ -149,7 +151,7 @@ void Tray_ShowMenu(void)
     AppendToggleItems(menu, s_topTogglesA, 2);
     AppendMenuW(menu, Checked(g_app.pickerActive), IDM_COLOR_PICKER,
                 g_app.pickerActive ? UI(PICKER_STOP) : UI(PICKER_START));
-    AppendToggleItems(menu, s_topTogglesB, 2);
+    AppendToggleItems(menu, s_topTogglesB, 3);
 
     AppendMenuW(menu, MF_SEPARATOR, 0, NULL);
 
@@ -261,12 +263,13 @@ void Tray_Command(WORD id)
         SHAPE_DIAMOND, SHAPE_SNOW, SHAPE_TRIANGLE};
     static const WORD toggleIds[] = {
         IDM_FADE_DISABLE, IDM_STOP, IDM_SHAKE_ZOOM, IDM_CTRL_LOCATE,
-        IDM_KEY_VIZ, IDM_WINDOW_REVEAL, IDM_CROSSHAIR,
+        IDM_KEY_VIZ, IDM_WINDOW_REVEAL, IDM_CURSOR_WRAP, IDM_CROSSHAIR,
         IDM_HIGHLIGHTER, IDM_SPOTLIGHT, IDM_CLICK_FX};
     static const BYTE toggleOffsets[] = {
         offsetof(Config, idleFade), offsetof(Config, particleOn),
         offsetof(Config, shakeZoom), offsetof(Config, locateCtrl),
         offsetof(Config, keyViz), offsetof(Config, windowReveal),
+        offsetof(Config, cursorWrap),
         offsetof(Config, crosshair), offsetof(Config, highlighter),
         offsetof(Config, spotlight), offsetof(Config, clickFx)};
     int i;
@@ -284,6 +287,17 @@ void Tray_Command(WORD id)
                 Render_CursorZoomReset();
             else if (id == IDM_CLICK_FX && !*flag)
                 ClickEffects_Reset();
+            else if (id == IDM_CURSOR_WRAP)
+            {
+                CursorWrap_ResetState();
+                if (*flag)
+                    g_app.cfg.windowReveal = FALSE;
+            }
+            else if (id == IDM_WINDOW_REVEAL && *flag)
+            {
+                g_app.cfg.cursorWrap = FALSE;
+                CursorWrap_ResetState();
+            }
         }
         Config_Save();
         return;
