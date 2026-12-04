@@ -16,6 +16,55 @@
 
 static BOOL g_classRegistered = FALSE;
 
+typedef struct
+{
+    RECT rc;
+    BOOL first;
+} WorkAreaCtx;
+
+static BOOL CALLBACK WorkAreaProc(HMONITOR monitor, HDC hdc,
+                                  LPRECT clip, LPARAM param)
+{
+    WorkAreaCtx *ctx = (WorkAreaCtx *)param;
+    MONITORINFO mi;
+    (void)hdc;
+    (void)clip;
+    ZeroStruct(&mi, sizeof(mi));
+    mi.cbSize = sizeof(mi);
+    if (!GetMonitorInfoW(monitor, &mi))
+        return TRUE;
+    if (ctx->first)
+    {
+        ctx->rc = mi.rcWork;
+        ctx->first = FALSE;
+        return TRUE;
+    }
+    if (mi.rcWork.left < ctx->rc.left) ctx->rc.left = mi.rcWork.left;
+    if (mi.rcWork.top < ctx->rc.top) ctx->rc.top = mi.rcWork.top;
+    if (mi.rcWork.right > ctx->rc.right) ctx->rc.right = mi.rcWork.right;
+    if (mi.rcWork.bottom > ctx->rc.bottom) ctx->rc.bottom = mi.rcWork.bottom;
+    return TRUE;
+}
+
+static void GetOverlayBounds(int *x, int *y, int *w, int *h)
+{
+    WorkAreaCtx ctx;
+    ctx.first = TRUE;
+    EnumDisplayMonitors(NULL, NULL, WorkAreaProc, (LPARAM)&ctx);
+    if (!ctx.first)
+    {
+        *x = ctx.rc.left;
+        *y = ctx.rc.top;
+        *w = ctx.rc.right - ctx.rc.left;
+        *h = ctx.rc.bottom - ctx.rc.top;
+        return;
+    }
+    *x = GetSystemMetrics(SM_XVIRTUALSCREEN);
+    *y = GetSystemMetrics(SM_YVIRTUALSCREEN);
+    *w = GetSystemMetrics(SM_CXVIRTUALSCREEN);
+    *h = GetSystemMetrics(SM_CYVIRTUALSCREEN);
+}
+
 static LRESULT CALLBACK OverlayProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 {
     return DefWindowProcW(hwnd, msg, wp, lp);
@@ -49,10 +98,7 @@ BOOL Overlay_Create(void)
     ParticleWindows_Init();
     EffectWindows_Init();
 
-    x = GetSystemMetrics(SM_XVIRTUALSCREEN);
-    y = GetSystemMetrics(SM_YVIRTUALSCREEN);
-    w = GetSystemMetrics(SM_CXVIRTUALSCREEN);
-    h = GetSystemMetrics(SM_CYVIRTUALSCREEN);
+    GetOverlayBounds(&x, &y, &w, &h);
     if (w <= 0 || h <= 0)
         return FALSE;
 
@@ -82,6 +128,9 @@ BOOL Overlay_Create(void)
         return FALSE;
     g_app.hOldBmp = (HBITMAP)SelectObject(g_app.hdcMem, g_app.hDib);
     ShowWindow(g_app.hwndOverlay, SW_SHOWNOACTIVATE);
+    /* A layered window with no bitmap can render opaque on some Windows
+     * builds. Present a fully transparent frame before any effect runs. */
+    EffectWindows_Reset();
     return TRUE;
 }
 

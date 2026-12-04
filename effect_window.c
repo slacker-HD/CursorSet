@@ -379,6 +379,20 @@ static void UpdateFullscreenEffects(void)
     s_fullVisible = TRUE;
 }
 
+void EffectWindows_Reset(void)
+{
+    if (!s_classRegistered || g_app.bits == NULL)
+        return;
+    BeginFullscreenRender();
+    EndFullscreenRender();
+    s_fullVisible = FALSE;
+    s_spotWasOn = FALSE;
+    s_spotLastX = -1;
+    s_spotLastY = -1;
+    s_lastKeyStamp = 0;
+    s_fullLastTick = 0;
+}
+
 void EffectWindows_Update(void)
 {
     if (!s_classRegistered || g_app.bits == NULL)
