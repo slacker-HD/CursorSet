@@ -28,6 +28,16 @@
     X(KEY_VIZ, L"按键可视化", L"Key visualization") \
     X(WINDOW_REVEAL, L"边缘移出窗口回拉", L"Pull window from edge") \
     X(CURSOR_WRAP, L"鼠标边缘环绕", L"Cursor wrap") \
+    X(CURSOR_HIDE, L"自动隐藏光标", L"Cursor hide") \
+    X(HIDE_ON_KEYBOARD, L"键盘输入后隐藏", L"Hide after keyboard input") \
+    X(HIDE_ON_IDLE, L"闲置后隐藏", L"Hide after inactivity") \
+    X(HIDE_IDLE, L"闲置秒数", L"Idle delay (seconds)") \
+    X(HIDE_SEC_1, L"1 秒", L"1 second") \
+    X(HIDE_SEC_3, L"3 秒", L"3 seconds") \
+    X(HIDE_SEC_5, L"5 秒", L"5 seconds") \
+    X(HIDE_SEC_10, L"10 秒", L"10 seconds") \
+    X(HIDE_SEC_30, L"30 秒", L"30 seconds") \
+    X(HIDE_SEC_60, L"60 秒", L"60 seconds") \
     X(AUTO_STOP, L"停止自动点击", L"Stop auto click") \
     X(AUTO_START, L"启动自动点击", L"Start auto click") \
     X(AUTO_SETTINGS, L"自动点击设置...", L"Auto click settings...") \

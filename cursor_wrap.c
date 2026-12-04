@@ -2,6 +2,7 @@
  * monitor layout. Internal edges between monitors stay untouched. */
 #include "main.h"
 #include "cursor_wrap.h"
+#include "cursor_hide.h"
 #include "util.h"
 
 #define CW_MAX_MONITORS 16
@@ -86,14 +87,12 @@ static BOOL CALLBACK CwCollectMonitor(HMONITOR h, HDC dc, RECT *rc, LPARAM lp)
     return TRUE;
 }
 
-static BOOL CwOpposite(CwEdgeType from, int *target, BOOL *findMax)
+static int CwOppositeTarget(CwEdgeType from)
 {
-    if (from == CW_LEFT) *target = CW_RIGHT, *findMax = TRUE;
-    else if (from == CW_RIGHT) *target = CW_LEFT, *findMax = FALSE;
-    else if (from == CW_TOP) *target = CW_BOTTOM, *findMax = TRUE;
-    else if (from == CW_BOTTOM) *target = CW_TOP, *findMax = FALSE;
-    else return FALSE;
-    return TRUE;
+    if (from == CW_LEFT) return CW_RIGHT;
+    if (from == CW_RIGHT) return CW_LEFT;
+    if (from == CW_TOP) return CW_BOTTOM;
+    return CW_TOP;
 }
 
 void CursorWrap_UpdateMonitors(void)
@@ -112,18 +111,13 @@ void CursorWrap_UpdateMonitors(void)
     {
         for (j = 0; j < s_monitors.count; j++)
         {
-            int target;
-            BOOL findMax;
             if (i == j)
                 continue;
             for (t = 0; t < 4; t++)
             {
                 CwEdge *a = &s_edges[i][t];
-                CwEdge *b;
+                CwEdge *b = &s_edges[j][CwOppositeTarget((CwEdgeType)t)];
                 int overlapStart, overlapEnd;
-                if (!CwOpposite((CwEdgeType)t, &target, &findMax))
-                    continue;
-                b = &s_edges[j][target];
                 if (CwAbs(a->position - b->position) > CW_TOLERANCE)
                     continue;
                 overlapStart = CwMax(a->start, b->start);
@@ -163,29 +157,43 @@ static int CwProjectedCoordinate(int coord, const CwEdge *source, const CwEdge *
     return target->end - 1;
 }
 
-static BOOL CwFindOpposite(CwEdgeType from, int coord, const CwEdge *source,
+static BOOL CwFindOpposite(CwEdgeType from, int coord,
                            CwEdge *out, BOOL *projected)
 {
-    int target, i, extreme, bestDistance = 0x7fffffff;
-    BOOL findMax, haveDirect = FALSE, haveBest = FALSE;
+    int target = CwOppositeTarget(from), i, extreme, bestDistance = 0x7fffffff;
+    BOOL findMax = (from == CW_LEFT || from == CW_TOP);
+    BOOL haveDirect = FALSE, haveBest = FALSE;
     CwEdge best, direct;
 
-    if (!CwOpposite(from, &target, &findMax))
-        return FALSE;
     ZeroStruct(&direct, sizeof(direct));
     ZeroStruct(&best, sizeof(best));
     extreme = findMax ? -0x7fffffff : 0x7fffffff;
     for (i = 0; i < s_monitors.count; i++)
     {
         CwEdge *e = &s_edges[i][target];
-        if (!e->outer || coord < e->start || coord >= e->end)
+        int distance, farther, better;
+        if (!e->outer)
             continue;
-        if ((findMax && e->position > extreme) ||
-            (!findMax && e->position < extreme))
+        farther = findMax ? (e->position > extreme) :
+                            (e->position < extreme);
+        if (coord >= e->start && coord < e->end && farther)
         {
             extreme = e->position;
             direct = *e;
             haveDirect = TRUE;
+        }
+        if (coord < e->start) distance = e->start - coord;
+        else if (coord > e->end) distance = coord - e->end;
+        else distance = 0;
+        farther = findMax ? (e->position > best.position) :
+                            (e->position < best.position);
+        better = !haveBest || distance < bestDistance ||
+                 (distance == bestDistance && farther);
+        if (better)
+        {
+            bestDistance = distance;
+            best = *e;
+            haveBest = TRUE;
         }
     }
     if (haveDirect)
@@ -194,29 +202,6 @@ static BOOL CwFindOpposite(CwEdgeType from, int coord, const CwEdge *source,
         *projected = FALSE;
         return TRUE;
     }
-    for (i = 0; i < s_monitors.count; i++)
-    {
-        CwEdge *e = &s_edges[i][target];
-        int distance, better = FALSE;
-        if (!e->outer)
-            continue;
-        if (coord < e->start) distance = e->start - coord;
-        else if (coord > e->end) distance = coord - e->end;
-        else distance = 0;
-        if (distance < bestDistance) better = TRUE;
-        else if (distance == bestDistance && haveBest)
-        {
-            if ((findMax && e->position > best.position) ||
-                (!findMax && e->position < best.position))
-                better = TRUE;
-        }
-        if (better)
-        {
-            bestDistance = distance;
-            best = *e;
-            haveBest = TRUE;
-        }
-    }
     if (!haveBest)
         return FALSE;
     *out = best;
@@ -224,36 +209,40 @@ static BOOL CwFindOpposite(CwEdgeType from, int coord, const CwEdge *source,
     return TRUE;
 }
 
-static CwEdgeType CwPickEdge(int dx, int dy, CwEdgeType *candidates, int count)
+static BOOL CwHasEdge(CwEdgeType *candidates, int count, CwEdgeType wanted)
 {
     int i;
+    for (i = 0; i < count; i++)
+        if (candidates[i] == wanted)
+            return TRUE;
+    return FALSE;
+}
+
+static CwEdgeType CwPickEdge(int dx, int dy, CwEdgeType *candidates, int count)
+{
     BOOL horizontal = CwAbs(dx) >= CwAbs(dy);
+    CwEdgeType first = horizontal ? CW_LEFT : CW_TOP;
+    CwEdgeType second = horizontal ? CW_RIGHT : CW_BOTTOM;
+    CwEdgeType wanted = (CwEdgeType)-1;
+
     if (count == 1)
         return candidates[0];
     if (horizontal)
     {
-        if (dx < 0)
-            for (i = 0; i < count; i++)
-                if (candidates[i] == CW_LEFT) return candidates[i];
-        else if (dx > 0)
-            for (i = 0; i < count; i++)
-                if (candidates[i] == CW_RIGHT) return candidates[i];
-        for (i = 0; i < count; i++)
-            if (candidates[i] == CW_LEFT || candidates[i] == CW_RIGHT)
-                return candidates[i];
+        if (dx < 0) wanted = CW_LEFT;
+        else if (dx > 0) wanted = CW_RIGHT;
     }
     else
     {
-        if (dy < 0)
-            for (i = 0; i < count; i++)
-                if (candidates[i] == CW_TOP) return candidates[i];
-        else if (dy > 0)
-            for (i = 0; i < count; i++)
-                if (candidates[i] == CW_BOTTOM) return candidates[i];
-        for (i = 0; i < count; i++)
-            if (candidates[i] == CW_TOP || candidates[i] == CW_BOTTOM)
-                return candidates[i];
+        if (dy < 0) wanted = CW_TOP;
+        else if (dy > 0) wanted = CW_BOTTOM;
     }
+    if (CwHasEdge(candidates, count, wanted))
+        return wanted;
+    if (CwHasEdge(candidates, count, first))
+        return first;
+    if (CwHasEdge(candidates, count, second))
+        return second;
     return candidates[0];
 }
 
@@ -301,7 +290,7 @@ BOOL CursorWrap_HandleMove(int x, int y, int *outX, int *outY)
     edgeType = CwPickEdge(dx, dy, candidates, count);
     source = &s_edges[monitorIndex][edgeType];
     coord = (edgeType == CW_LEFT || edgeType == CW_RIGHT) ? y : x;
-    if (!CwFindOpposite(edgeType, coord, source, &target, &projected))
+    if (!CwFindOpposite(edgeType, coord, &target, &projected))
         return FALSE;
     if (edgeType == CW_LEFT || edgeType == CW_RIGHT)
     {
@@ -330,5 +319,8 @@ void CursorWrap_Poll(void)
         return;
     }
     if (GetCursorPos(&pt) && CursorWrap_HandleMove(pt.x, pt.y, &nx, &ny))
-        SetCursorPos(nx, ny);
+    {
+        if (SetCursorPos(nx, ny))
+            CursorHide_Sync();
+    }
 }

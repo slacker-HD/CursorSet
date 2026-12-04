@@ -113,6 +113,9 @@ static const ScalarCfg g_boolCfg[] = {
     {L"KeyViz", TRUE, offsetof(Config, keyViz)},
     {L"WindowReveal", TRUE, offsetof(Config, windowReveal)},
     {L"CursorWrap", FALSE, offsetof(Config, cursorWrap)},
+    {L"CursorHide", FALSE, offsetof(Config, cursorHide)},
+    {L"HideOnKeyboard", TRUE, offsetof(Config, hideOnKeyboard)},
+    {L"HideOnIdle", FALSE, offsetof(Config, hideOnIdle)},
     {L"ParticleOn", TRUE, offsetof(Config, particleOn)}};
 
 static const ScalarCfg g_colorCfg[] = {
@@ -185,6 +188,8 @@ void Config_Load(void)
     g_app.cfg.autoHotkeyMod = (v >= 0 && v <= 7) ? v : 0;
     v = GetInt(L"AutoHotkeyVk", VK_F7);
     g_app.cfg.autoHotkeyVk = (v > 0 && v < 256 && v != VK_ESCAPE) ? v : (int)VK_F7;
+    v = GetInt(L"HideIdleSec", 5);
+    g_app.cfg.hideIdleSec = (v >= 1 && v <= 60) ? v : 5;
     /* 删除旧版本遗留的无用键 */
     WritePrivateProfileStringW(INI_SECTION, L"Trail", NULL, g_iniPath);
     WritePrivateProfileStringW(INI_SECTION, L"Info", NULL, g_iniPath);
@@ -217,4 +222,5 @@ void Config_Save(void)
     PutInt(L"AutoCountdown", g_app.cfg.autoCountdown ? 1 : 0);
     PutInt(L"AutoHotkeyMod", g_app.cfg.autoHotkeyMod);
     PutInt(L"AutoHotkeyVk", g_app.cfg.autoHotkeyVk);
+    PutInt(L"HideIdleSec", g_app.cfg.hideIdleSec);
 }

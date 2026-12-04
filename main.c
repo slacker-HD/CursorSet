@@ -12,6 +12,7 @@
 #include "particle_render.h"
 #include "cursor_zoom.h"
 #include "cursor_wrap.h"
+#include "cursor_hide.h"
 #include "clickfx.h"
 #include "spotlight.h"
 #include "color_picker.h"
@@ -261,6 +262,12 @@ static LRESULT CALLBACK MouseHookProc(int nCode, WPARAM wParam, LPARAM lParam)
 
     if (nCode < 0 || lParam == 0)
         return CallNextHookEx(g_mouseHook, nCode, wParam, lParam);
+    if (wParam == WM_MOUSEMOVE)
+        CursorHide_OnMouseMove(ms->pt.x, ms->pt.y);
+    else if (wParam == WM_LBUTTONDOWN || wParam == WM_RBUTTONDOWN ||
+             wParam == WM_MBUTTONDOWN || wParam == WM_XBUTTONDOWN ||
+             wParam == WM_MOUSEWHEEL || wParam == WM_MOUSEHWHEEL)
+        CursorHide_OnMouseActivity();
     if (g_app.pickerActive && wParam == WM_LBUTTONDOWN)
     {
         if (Picker_HandleMouseDown())
@@ -298,6 +305,12 @@ void MouseHook_Uninstall(void)
 
 static LRESULT CALLBACK KeyboardHookProc(int nCode, WPARAM wParam, LPARAM lParam)
 {
+    if (nCode >= 0 && lParam != 0 &&
+        (wParam == WM_KEYDOWN || wParam == WM_SYSKEYDOWN))
+    {
+        KBDLLHOOKSTRUCT *ks = (KBDLLHOOKSTRUCT *)lParam;
+        CursorHide_OnKey(ks->vkCode, (ks->flags & LLKHF_INJECTED) != 0);
+    }
     return CallNextHookEx(g_keyHook, nCode, wParam, lParam);
 }
 
@@ -393,6 +406,7 @@ static LRESULT CALLBACK MainWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
             dt = 100;
         s_particleTick = now;
         CursorWrap_Poll();
+        CursorHide_Poll();
         Particles_Update(dt);
         PollKeyboard();
         AutoClick_Tick();
@@ -475,6 +489,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrev, LPSTR cmd, int show)
 
     Config_Init();
     Config_Load();
+    CursorHide_Init();
     Render_RecoverSystemCursors();
 
     if (!RegisterMainClass(hInstance))
@@ -499,6 +514,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrev, LPSTR cmd, int show)
         TranslateMessage(&msg);
         DispatchMessageW(&msg);
     }
+    CursorHide_Shutdown();
     MouseHook_Uninstall();
     KeyboardHook_Uninstall();
     if (g_hSingleMutex != NULL)

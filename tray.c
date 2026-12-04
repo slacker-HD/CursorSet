@@ -5,6 +5,7 @@
 #include "particles.h"
 #include "cursor_zoom.h"
 #include "cursor_wrap.h"
+#include "cursor_hide.h"
 #include "clickfx.h"
 #include "color_picker.h"
 #include "window_reveal.h"
@@ -136,6 +137,13 @@ static const WORD s_countIds[3] = {
     IDM_COUNT_HIGH, IDM_COUNT_NORMAL, IDM_COUNT_LOW};
 static const BYTE s_countLangs[3] = {
     LANG_COUNT_HIGH, LANG_COUNT_NORMAL, LANG_COUNT_LOW};
+static const WORD s_idleIds[6] = {
+    IDM_HIDE_IDLE_BASE, IDM_HIDE_IDLE_BASE + 1, IDM_HIDE_IDLE_BASE + 2,
+    IDM_HIDE_IDLE_BASE + 3, IDM_HIDE_IDLE_BASE + 4, IDM_HIDE_IDLE_BASE + 5};
+static const BYTE s_idleLangs[6] = {
+    LANG_HIDE_SEC_1, LANG_HIDE_SEC_3, LANG_HIDE_SEC_5,
+    LANG_HIDE_SEC_10, LANG_HIDE_SEC_30, LANG_HIDE_SEC_60};
+static const int s_idleSecs[6] = {1, 3, 5, 10, 30, 60};
 
 void Tray_ShowMenu(void)
 {
@@ -224,6 +232,21 @@ void Tray_ShowMenu(void)
     AppendMenuW(menu, MF_POPUP, (UINT_PTR)group, UI(SPOTLIGHT));
 
     AppendMenuW(menu, MF_SEPARATOR, 0, NULL);
+    group = CreateMenu();
+    AppendMenuW(group, Checked(g_app.cfg.cursorHide), IDM_CURSOR_HIDE, UI(CURSOR_HIDE));
+    AppendMenuW(group, MF_SEPARATOR, 0, NULL);
+    AppendMenuW(group, Checked(g_app.cfg.hideOnKeyboard), IDM_HIDE_ON_KEYBOARD,
+                UI(HIDE_ON_KEYBOARD));
+    AppendMenuW(group, Checked(g_app.cfg.hideOnIdle), IDM_HIDE_ON_IDLE,
+                UI(HIDE_ON_IDLE));
+    sub = CreateMenu();
+    for (i = 0; i < 6; i++)
+        AppendMenuW(sub, Checked(g_app.cfg.hideIdleSec == s_idleSecs[i]),
+                    s_idleIds[i], LangText(s_idleLangs[i]));
+    AppendMenuW(group, MF_POPUP, (UINT_PTR)sub, UI(HIDE_IDLE));
+    AppendMenuW(menu, MF_POPUP, (UINT_PTR)group, UI(CURSOR_HIDE));
+
+    AppendMenuW(menu, MF_SEPARATOR, 0, NULL);
 
     AppendMenuW(menu, MF_STRING, IDM_HOMEPAGE, UI(HOMEPAGE));
     AppendMenuW(menu, MF_STRING, IDM_ABOUT, UI(ABOUT));
@@ -263,13 +286,16 @@ void Tray_Command(WORD id)
         SHAPE_DIAMOND, SHAPE_SNOW, SHAPE_TRIANGLE};
     static const WORD toggleIds[] = {
         IDM_FADE_DISABLE, IDM_STOP, IDM_SHAKE_ZOOM, IDM_CTRL_LOCATE,
-        IDM_KEY_VIZ, IDM_WINDOW_REVEAL, IDM_CURSOR_WRAP, IDM_CROSSHAIR,
-        IDM_HIGHLIGHTER, IDM_SPOTLIGHT, IDM_CLICK_FX};
+        IDM_KEY_VIZ, IDM_WINDOW_REVEAL, IDM_CURSOR_WRAP,
+        IDM_CURSOR_HIDE, IDM_HIDE_ON_KEYBOARD, IDM_HIDE_ON_IDLE,
+        IDM_CROSSHAIR, IDM_HIGHLIGHTER, IDM_SPOTLIGHT, IDM_CLICK_FX};
     static const BYTE toggleOffsets[] = {
         offsetof(Config, idleFade), offsetof(Config, particleOn),
         offsetof(Config, shakeZoom), offsetof(Config, locateCtrl),
         offsetof(Config, keyViz), offsetof(Config, windowReveal),
         offsetof(Config, cursorWrap),
+        offsetof(Config, cursorHide), offsetof(Config, hideOnKeyboard),
+        offsetof(Config, hideOnIdle),
         offsetof(Config, crosshair), offsetof(Config, highlighter),
         offsetof(Config, spotlight), offsetof(Config, clickFx)};
     int i;
@@ -298,6 +324,9 @@ void Tray_Command(WORD id)
                 g_app.cfg.cursorWrap = FALSE;
                 CursorWrap_ResetState();
             }
+            else if (id == IDM_CURSOR_HIDE || id == IDM_HIDE_ON_KEYBOARD ||
+                     id == IDM_HIDE_ON_IDLE)
+                CursorHide_Reset();
         }
         Config_Save();
         return;
@@ -334,6 +363,13 @@ void Tray_Command(WORD id)
     if (id >= IDM_COUNT_HIGH && id <= IDM_COUNT_LOW)
     {
         g_app.cfg.count = (CountMode)(id - IDM_COUNT_HIGH);
+        Config_Save();
+        return;
+    }
+    if (id >= IDM_HIDE_IDLE_BASE && id <= IDM_HIDE_IDLE_BASE + 5)
+    {
+        g_app.cfg.hideIdleSec = s_idleSecs[id - IDM_HIDE_IDLE_BASE];
+        CursorHide_Reset();
         Config_Save();
         return;
     }
