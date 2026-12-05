@@ -31,22 +31,6 @@ static BOOL IsModifierVk(int vk)
            vk == VK_LMENU || vk == VK_RMENU;
 }
 
-static void IntToW(WCHAR *out, int v)
-{
-    WCHAR tmp[16];
-    int n = 0;
-    if (v == 0)
-        tmp[n++] = L'0';
-    while (v > 0)
-    {
-        tmp[n++] = (WCHAR)(L'0' + (v % 10));
-        v /= 10;
-    }
-    while (n > 0)
-        *out++ = tmp[--n];
-    *out = 0;
-}
-
 static int ParseNum(HWND dlg, int id, int def, int minv, int maxv, BOOL *bad)
 {
     WCHAR buf[32];
@@ -192,11 +176,11 @@ static LRESULT CALLBACK DlgProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
                     WS_TABSTOP | BS_PUSHBUTTON,
                     270, 240, 80, 28, IDCANCEL);
 
-        IntToW(num, g_app.cfg.autoInterval);
+        IntToW(g_app.cfg.autoInterval, num);
         SetWindowTextW(GetDlgItem(hwnd, ED_INTERVAL), num);
-        IntToW(num, g_app.cfg.autoCount);
+        IntToW(g_app.cfg.autoCount, num);
         SetWindowTextW(GetDlgItem(hwnd, ED_COUNT), num);
-        IntToW(num, g_app.cfg.autoHoldMs);
+        IntToW(g_app.cfg.autoHoldMs, num);
         SetWindowTextW(GetDlgItem(hwnd, ED_HOLD), num);
         RefreshHotkeyLabel(hwnd);
         return 0;

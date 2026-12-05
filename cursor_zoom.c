@@ -31,6 +31,11 @@ static void SetRecoveryMarker(BOOL create)
     }
 }
 
+void Render_SetCursorRecoveryMarker(BOOL create)
+{
+    SetRecoveryMarker(create);
+}
+
 /* Clean up any stale global cursor replacement left by an older/crashed run. */
 void Render_RecoverSystemCursors(void)
 {
@@ -79,7 +84,7 @@ static void HideSystemCursors(void)
 /* Rasterise the real cursor into a 32bpp DIB. Let Windows handle the AND/XOR
  * mask and high-DPI alpha; reading GetBitmapBits directly is unreliable on
  * newer cursors whose colour bitmap alpha is zero. */
-static BYTE *CursorPixels(HICON hIcon, int *outW, int *outH, int *hotX, int *hotY)
+BYTE *Render_CursorPixels(HICON hIcon, int *outW, int *outH, int *hotX, int *hotY)
 {
     ICONINFO ii;
     BITMAP bm;
@@ -155,13 +160,25 @@ static BYTE *CursorPixels(HICON hIcon, int *outW, int *outH, int *hotX, int *hot
             {
                 BYTE *s = dibBits + (y * w + x) * 4;
                 BYTE *d = out + (y * w + x) * 4;
-                int andBit = 0;
-                if (maskBits != NULL)
-                    andBit = (maskBits[y * stride + x / 8] >> (7 - (x % 8))) & 1;
                 d[0] = s[0];
                 d[1] = s[1];
                 d[2] = s[2];
-                d[3] = (BYTE)(andBit ? 0 : 255);
+                if (ii.hbmColor != NULL)
+                {
+                    /* Colour cursor: DrawIconEx already rendered the true
+                     * alpha (including anti-aliased edges). The 1bpp AND
+                     * mask does not match it and would trim the shape. */
+                    d[3] = s[3];
+                }
+                else
+                {
+                    /* Monochrome cursor: XOR bitmap is the colour image,
+                     * AND bit 1 means transparent. */
+                    int andBit = 0;
+                    if (maskBits != NULL)
+                        andBit = (maskBits[y * stride + x / 8] >> (7 - (x % 8))) & 1;
+                    d[3] = (BYTE)(andBit ? 0 : 255);
+                }
             }
         }
     }
@@ -224,7 +241,7 @@ void Render_CursorZoom(void)
     if (s_savedCursor == NULL)
         return;
 
-    src = CursorPixels(s_savedCursor, &cw, &ch, &hotX, &hotY);
+    src = Render_CursorPixels(s_savedCursor, &cw, &ch, &hotX, &hotY);
     if (src == NULL)
         return;
 

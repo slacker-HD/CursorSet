@@ -2,15 +2,17 @@
 #include "main.h"
 #include "particles.h"
 #include "clickfx.h"
+#include "palette.h"
 #include "util.h"
 
-static unsigned int NextRand(void)
+unsigned int Particles_Rand(void)
 {
     g_app.seed ^= g_app.seed << 13;
     g_app.seed ^= g_app.seed >> 17;
     g_app.seed ^= g_app.seed << 5;
     return g_app.seed;
 }
+#define NextRand Particles_Rand
 
 void Particles_Reset(void)
 {
@@ -81,23 +83,23 @@ static int PickSize(void)
     }
 }
 
-static void SpawnOne(int x, int y)
+/* Reuse a free pool slot, or recycle the oldest particle when full. */
+static Particle *FindParticleSlot(int limit)
 {
     int i, oldest = 0;
-    Particle *p = NULL;
-
-    for (i = 0; i < ParticleLimit(); i++)
+    for (i = 0; i < limit; i++)
     {
         if (!g_app.particles[i].alive)
-        {
-            p = &g_app.particles[i];
-            break;
-        }
+            return &g_app.particles[i];
         if (g_app.particles[i].age > g_app.particles[oldest].age)
             oldest = i;
     }
-    if (p == NULL)
-        p = &g_app.particles[oldest];
+    return &g_app.particles[oldest];
+}
+
+static void SpawnOne(int x, int y)
+{
+    Particle *p = FindParticleSlot(ParticleLimit());
 
     ZeroStruct(p, sizeof(*p));
     p->x = x + (int)(NextRand() % 9) - 4 + g_app.cfg.posX;
@@ -111,6 +113,50 @@ static void SpawnOne(int x, int y)
     p->rgb = PickColor();
     p->alpha = 240;
     p->alive = TRUE;
+}
+
+/* Burst of radiating particles at a click point. Reuses the main particle pool
+ * and its per-particle layered windows; the oldest particle is replaced when
+ * the pool is full. */
+void Fireworks_Burst(int x, int y)
+{
+    static const COLORREF colors[6] = {
+        RGB(255, 64, 64), RGB(64, 200, 255), RGB(255, 224, 64),
+        RGB(96, 255, 128), RGB(255, 128, 224), RGB(255, 255, 255)};
+    /* Unit direction vectors x100, 16 steps around the circle (no CRT math). */
+    static const int dirs[16][2] = {
+        {100, 0}, {92, 38}, {71, 71}, {38, 92},
+        {0, 100}, {-38, 92}, {-71, 71}, {-92, 38},
+        {-100, 0}, {-92, -38}, {-71, -71}, {-38, -92},
+        {0, -100}, {38, -92}, {71, -71}, {92, -38}};
+    int i, n = 18, base;
+    unsigned int r;
+    base = (int)(Particles_Rand() % 6);
+    for (i = 0; i < n; i++)
+    {
+        int angle, speed;
+        Particle *p = FindParticleSlot(MAX_PARTICLES);
+        ZeroStruct(p, sizeof(*p));
+        /* Even 16-direction spokes so the burst looks round, with jitter. */
+        angle = (i * 16) / n;
+        speed = 5 + (int)(Particles_Rand() % 5);
+        p->vx = (dirs[angle][0] * speed) / 100;
+        p->vy = (dirs[angle][1] * speed) / 100;
+        if (p->vx == 0 && p->vy == 0)
+            p->vy = speed;
+        p->x = x;
+        p->y = y;
+        p->age = 0;
+        p->life = 520 + (int)(Particles_Rand() % 320);
+        p->size = 4 + (int)(Particles_Rand() % 4);
+        p->shape = (i & 1) ? SHAPE_STAR : SHAPE_BUBBLE;
+        r = Particles_Rand() % 6;
+        p->rgb = (g_app.cfg.fireworkColor < 0)
+                     ? colors[(base + (int)r) % 6]
+                     : g_palette[g_app.cfg.fireworkColor];
+        p->alpha = 255;
+        p->alive = TRUE;
+    }
 }
 
 DWORD WINAPI ParticleThread(LPVOID unused)
@@ -145,10 +191,11 @@ DWORD WINAPI ParticleThread(LPVOID unused)
             Sleep(50);
             continue;
         }
-        g_app.cursorIdle = (GetTickCount() - g_app.lastMoveTick) > 250;
-        if (1) /* GetCursorPos works even while ShowCursor(FALSE) is active */
         {
+            DWORD now = GetTickCount();
             int x, y;
+            g_app.cursorIdle = (now - g_app.lastMoveTick) > 250;
+            /* GetCursorPos works even while ShowCursor(FALSE) is active */
             GetCursorPos(&pt);
             x = pt.x;
             y = pt.y;
@@ -177,21 +224,25 @@ DWORD WINAPI ParticleThread(LPVOID unused)
 
             {
                 int down[3];
-                DWORD now = GetTickCount();
                 down[0] = (GetAsyncKeyState(VK_LBUTTON) & 0x8000) ? 1 : 0;
                 down[1] = (GetAsyncKeyState(VK_RBUTTON) & 0x8000) ? 1 : 0;
                 down[2] = (GetAsyncKeyState(VK_MBUTTON) & 0x8000) ? 1 : 0;
-                if (g_app.cfg.clickFx && !g_app.autoRunning)
+                if ((g_app.cfg.clickFx || g_app.cfg.clickFirework) &&
+                    !g_app.autoRunning)
                 {
                     int btn;
                     for (btn = 0; btn < 3; btn++)
                     {
                         if (down[btn] && !prevBtn[btn])
                         {
-                            ClickEffects_Add(x, y, btn);
+                            if (g_app.cfg.clickFx)
+                                ClickEffects_Add(x, y, btn);
+                            if (g_app.cfg.clickFirework && btn == 0)
+                                Fireworks_Burst(x, y);
                             if (btn == 0)
                             {
-                                if (now - lastLeftPress <= GetDoubleClickTime())
+                                if (now - lastLeftPress <= GetDoubleClickTime() &&
+                                    g_app.cfg.clickFx)
                                     ClickEffects_Add(x, y, FX_DOUBLE);
                                 lastLeftPress = now;
                             }
@@ -201,7 +252,8 @@ DWORD WINAPI ParticleThread(LPVOID unused)
                         if (down[btn] && !longFired[btn] &&
                             now - downTick[btn] >= 600)
                         {
-                            ClickEffects_Add(x, y, FX_LONG);
+                            if (g_app.cfg.clickFx)
+                                ClickEffects_Add(x, y, FX_LONG);
                             longFired[btn] = TRUE;
                         }
                         if (!down[btn] && prevBtn[btn])
@@ -211,7 +263,8 @@ DWORD WINAPI ParticleThread(LPVOID unused)
                     if (down[0] && (dx + dy) > 0 &&
                         now - lastDragTick >= 45)
                     {
-                        ClickEffects_Add(x, y, FX_DRAG);
+                        if (g_app.cfg.clickFx)
+                            ClickEffects_Add(x, y, FX_DRAG);
                         lastDragTick = now;
                     }
                 }
@@ -252,12 +305,15 @@ DWORD WINAPI ParticleThread(LPVOID unused)
 
             if (dx + dy > (g_app.cfg.idleFade ? 4 : 12))
             {
-                DWORD now = GetTickCount();
                 int dirX = (sdx > 0) - (sdx < 0);
 
                 g_app.lastMoveTick = now;
                 g_app.cursorIdle = FALSE;
                 idleAnchored = FALSE;
+                /* Store recent velocity for the speed-line overlay. */
+                g_app.velX = sdx;
+                g_app.velY = sdy;
+                g_app.velTick = now;
 
                 /* macOS-like "shake pointer to locate": several quick
                  * direction reversals within 600ms trigger a zoom burst. */
@@ -290,7 +346,6 @@ DWORD WINAPI ParticleThread(LPVOID unused)
             {
                 /* Mouse idle: keep emitting bubbles at the cursor position,
                  * each one drifts and fades out. The tray item disables this. */
-                DWORD now = GetTickCount();
                 if (g_app.cfg.particleOn && g_app.cfg.idleFade &&
                     now - lastIdleSpawnTick >= 120)
                 {
@@ -321,7 +376,7 @@ DWORD WINAPI ParticleThread(LPVOID unused)
                                                                                          : 3;
             for (i = 0; i < count; i++)
                 SpawnOne(x, y);
-            g_app.lastMoveTick = GetTickCount();
+            g_app.lastMoveTick = now;
             g_app.cursorIdle = FALSE;
         }
         PostMessageW(g_app.hwndMain, WM_APP_TICK, 0, 0);
@@ -341,6 +396,13 @@ void Particles_Update(int dt)
         p->age += dt;
         p->x += p->vx;
         p->y += p->vy;
+        /* Firework particles (alpha 255) decelerate and gain slight gravity,
+         * so they arc out like a burst instead of flying in straight lines. */
+        if (p->alpha == 255)
+        {
+            p->vx = (p->vx * 94) / 100;
+            p->vy = (p->vy * 94) / 100 + 1;
+        }
         if (p->age >= p->life)
             ZeroStruct(p, sizeof(*p));
     }

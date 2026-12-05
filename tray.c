@@ -7,6 +7,7 @@
 #include "cursor_wrap.h"
 #include "cursor_hide.h"
 #include "clickfx.h"
+#include "effect_window.h"
 #include "color_picker.h"
 #include "window_reveal.h"
 #include "about.h"
@@ -49,17 +50,19 @@ void Tray_Remove(void)
         DestroyIcon(g_app.hTrayOn);
 }
 
-static const int g_colorBases[10] = {
+static const int g_colorBases[] = {
     IDM_CROSS_COLOR_BASE, IDM_HIGH_COLOR_BASE, IDM_LEFT_COLOR_BASE,
     IDM_RIGHT_COLOR_BASE, IDM_MIDDLE_COLOR_BASE, IDM_WHEELUP_COLOR_BASE,
     IDM_WHEELDN_COLOR_BASE, IDM_DRAG_COLOR_BASE, IDM_DOUBLE_COLOR_BASE,
-    IDM_LONG_COLOR_BASE};
-static const int g_colorOffsets[10] = {
+    IDM_LONG_COLOR_BASE, IDM_GLOW_COLOR_BASE, IDM_SPEED_COLOR_BASE};
+static const int g_colorOffsets[] = {
     offsetof(Config, crosshairColor), offsetof(Config, highlighterColor),
     offsetof(Config, clickLeftColor), offsetof(Config, clickRightColor),
     offsetof(Config, clickMiddleColor), offsetof(Config, wheelUpColor),
     offsetof(Config, wheelDownColor), offsetof(Config, dragColor),
-    offsetof(Config, doubleColor), offsetof(Config, longColor)};
+    offsetof(Config, doubleColor), offsetof(Config, longColor),
+    offsetof(Config, glowColor), offsetof(Config, speedColor)};
+#define COLOR_TARGET_COUNT ((int)(sizeof(g_colorBases) / sizeof(g_colorBases[0])))
 
 static int *ColorSetting(int target)
 {
@@ -144,6 +147,12 @@ static const BYTE s_idleLangs[6] = {
     LANG_HIDE_SEC_1, LANG_HIDE_SEC_3, LANG_HIDE_SEC_5,
     LANG_HIDE_SEC_10, LANG_HIDE_SEC_30, LANG_HIDE_SEC_60};
 static const int s_idleSecs[6] = {1, 3, 5, 10, 30, 60};
+static const WORD s_trailLenIds[3] = {
+    IDM_TRAIL_LEN_BASE, IDM_TRAIL_LEN_BASE + 1, IDM_TRAIL_LEN_BASE + 2};
+static const WORD s_speedLenIds[3] = {
+    IDM_SPEED_LEN_BASE, IDM_SPEED_LEN_BASE + 1, IDM_SPEED_LEN_BASE + 2};
+static const BYTE s_trailLenLangs[3] = {
+    LANG_TRAIL_SHORT, LANG_TRAIL_MEDIUM, LANG_TRAIL_LONG};
 
 static HMENU AppendGroup(HMENU parent, LPCWSTR label, BOOL separator)
 {
@@ -194,6 +203,22 @@ void Tray_ShowMenu(void)
     AppendEnumMenu(group, LANG_SIZE, s_sizeIds, s_sizeLangs, 3, g_app.cfg.size);
     AppendEnumMenu(group, LANG_COUNT, s_countIds, s_countLangs, 3, g_app.cfg.count);
 
+    group = AppendGroup(menu, UI(CURSOR_TRAIL), TRUE);
+    AppendMenuW(group, Checked(g_app.cfg.cursorTrail), IDM_CURSOR_TRAIL,
+                UI(CURSOR_TRAIL_ON));
+    AppendEnumMenu(group, LANG_TRAIL_LEN, s_trailLenIds, s_trailLenLangs, 3,
+                   g_app.cfg.cursorTrailLen);
+
+    group = AppendGroup(menu, UI(BREATH_GLOW), TRUE);
+    AppendMenuW(group, Checked(g_app.cfg.breathGlow), IDM_BREATH_GLOW, UI(BREATH_GLOW_ON));
+    AppendColorMenu(group, 10);
+
+    group = AppendGroup(menu, UI(SPEED_LINES), TRUE);
+    AppendMenuW(group, Checked(g_app.cfg.speedLines), IDM_SPEED_LINES, UI(SPEED_LINES_ON));
+    AppendEnumMenu(group, LANG_SPEED_LEN, s_speedLenIds, s_trailLenLangs, 3,
+                   g_app.cfg.speedLen);
+    AppendColorMenu(group, 11);
+
     group = AppendGroup(menu, UI(CROSSHAIR), TRUE);
     AppendMenuW(group, Checked(g_app.cfg.crosshair), IDM_CROSSHAIR, UI(CROSSHAIR_ON));
     AppendMenuW(group, MF_SEPARATOR, 0, NULL);
@@ -203,6 +228,19 @@ void Tray_ShowMenu(void)
     AppendMenuW(group, Checked(g_app.cfg.highlighter), IDM_HIGHLIGHTER, UI(HIGHLIGHTER_ON));
     AppendMenuW(group, MF_SEPARATOR, 0, NULL);
     AppendColorMenu(group, 1);
+
+    group = AppendGroup(menu, UI(CLICK_FIREWORK), TRUE);
+    AppendMenuW(group, Checked(g_app.cfg.clickFirework), IDM_CLICK_FIREWORK,
+                UI(CLICK_FIREWORK_ON));
+    {
+        sub = CreateMenu();
+        AppendMenuW(sub, Checked(g_app.cfg.fireworkColor < 0),
+                    IDM_FIREWORK_MULTI, LangText(LANG_MULTI_COLOR));
+        for (i = 0; i < PALETTE_COUNT; i++)
+            AppendMenuW(sub, Checked(g_app.cfg.fireworkColor == i),
+                        IDM_FIREWORK_COLOR_BASE + i, LangText(LANG_WHITE + i));
+        AppendMenuW(group, MF_POPUP, (UINT_PTR)sub, UI(FIREWORK_COLOR));
+    }
 
     group = AppendGroup(menu, UI(CLICK_FX), TRUE);
     AppendMenuW(group, Checked(g_app.cfg.clickFx), IDM_CLICK_FX, UI(CLICKFX_ON));
@@ -279,21 +317,26 @@ void Tray_Command(WORD id)
         SHAPE_BUBBLE, SHAPE_STAR, 0, SHAPE_HEART,
         SHAPE_DIAMOND, SHAPE_SNOW, SHAPE_TRIANGLE};
     static const WORD toggleIds[] = {
-        IDM_FADE_DISABLE, IDM_STOP, IDM_SHAKE_ZOOM, IDM_CTRL_LOCATE,
+        IDM_FADE_DISABLE, IDM_STOP, IDM_SHAKE_ZOOM, IDM_CURSOR_TRAIL,
+        IDM_CTRL_LOCATE,
         IDM_KEY_VIZ, IDM_WINDOW_REVEAL, IDM_CURSOR_WRAP,
         IDM_CURSOR_HIDE, IDM_HIDE_ON_KEYBOARD, IDM_HIDE_ON_IDLE,
         IDM_CROSSHAIR, IDM_HIGHLIGHTER, IDM_SPOTLIGHT,
-        IDM_CLICK_FX, IDM_CLICK_TEXT};
+        IDM_CLICK_FX, IDM_CLICK_FIREWORK, IDM_CLICK_TEXT,
+        IDM_BREATH_GLOW, IDM_SPEED_LINES};
     static const BYTE toggleOffsets[] = {
         offsetof(Config, idleFade), offsetof(Config, particleOn),
-        offsetof(Config, shakeZoom), offsetof(Config, locateCtrl),
+        offsetof(Config, shakeZoom), offsetof(Config, cursorTrail),
+        offsetof(Config, locateCtrl),
         offsetof(Config, keyViz), offsetof(Config, windowReveal),
         offsetof(Config, cursorWrap),
         offsetof(Config, cursorHide), offsetof(Config, hideOnKeyboard),
         offsetof(Config, hideOnIdle),
         offsetof(Config, crosshair), offsetof(Config, highlighter),
         offsetof(Config, spotlight), offsetof(Config, clickFx),
-        offsetof(Config, clickText)};
+        offsetof(Config, clickFirework),
+        offsetof(Config, clickText), offsetof(Config, breathGlow),
+        offsetof(Config, speedLines)};
     int i;
 
     for (i = 0; i < (int)(sizeof(toggleIds) / sizeof(toggleIds[0])); i++)
@@ -307,6 +350,8 @@ void Tray_Command(WORD id)
                 Particles_Reset();
             else if (id == IDM_SHAKE_ZOOM && !*flag)
                 Render_CursorZoomReset();
+            else if (id == IDM_CURSOR_TRAIL && !*flag)
+                EffectWindows_ResetTrail();
             else if (id == IDM_CLICK_FX && !*flag)
                 ClickEffects_Reset();
             else if (id == IDM_CURSOR_WRAP)
@@ -369,6 +414,27 @@ void Tray_Command(WORD id)
         Config_Save();
         return;
     }
+    if (id >= IDM_TRAIL_LEN_BASE && id < IDM_TRAIL_LEN_BASE + 3)
+    {
+        g_app.cfg.cursorTrailLen = (int)(id - IDM_TRAIL_LEN_BASE);
+        Config_Save();
+        return;
+    }
+    if (id >= IDM_SPEED_LEN_BASE && id < IDM_SPEED_LEN_BASE + 3)
+    {
+        g_app.cfg.speedLen = (int)(id - IDM_SPEED_LEN_BASE);
+        Config_Save();
+        return;
+    }
+    if (id == IDM_FIREWORK_MULTI ||
+        (id >= IDM_FIREWORK_COLOR_BASE && id < IDM_FIREWORK_COLOR_BASE + PALETTE_COUNT))
+    {
+        g_app.cfg.fireworkColor = (id == IDM_FIREWORK_MULTI)
+                                      ? -1
+                                      : (int)(id - IDM_FIREWORK_COLOR_BASE);
+        Config_Save();
+        return;
+    }
     switch (id)
     {
     case IDM_SHAPE_ALL:
@@ -402,10 +468,11 @@ void Tray_Command(WORD id)
         PostMessageW(g_app.hwndMain, WM_CLOSE, 0, 0);
         return;
     default:
-        if (id >= g_colorBases[0] && id < g_colorBases[9] + PALETTE_COUNT)
+        if (id >= g_colorBases[0] &&
+            id < g_colorBases[COLOR_TARGET_COUNT - 1] + PALETTE_COUNT)
         {
             int target = 0;
-            while (target < 9 && id >= g_colorBases[target + 1])
+            while (target < COLOR_TARGET_COUNT - 1 && id >= g_colorBases[target + 1])
                 target++;
             *ColorSetting(target) = id - g_colorBases[target];
             break;

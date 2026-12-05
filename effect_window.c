@@ -8,6 +8,7 @@
 #include "clickfx.h"
 #include "color_picker.h"
 #include "cursor_zoom.h"
+#include "cursor_hide.h"
 #include "keyviz.h"
 #include "spotlight.h"
 #include "util.h"
@@ -16,8 +17,10 @@
 #define FX_SIZE       152
 #define NEAR_W        360
 #define NEAR_H        260
+#define TRAIL_MAX     16
+#define TRAIL_STEP_MS 40
 
-static LayerWin s_hLine, s_vLine, s_highlight;
+static LayerWin s_hLine, s_vLine, s_highlight, s_glow;
 static LayerWin s_clickFx[MAX_CLICK_FX];
 static LayerWin s_near;
 static BOOL s_fullVisible = FALSE;
@@ -31,6 +34,19 @@ static int s_crossGap = -1, s_crossLead = -1;
 static COLORREF s_crossColor = (COLORREF)-1;
 static int s_hlX = -1, s_hlY = -1, s_hlR = -1;
 static COLORREF s_hlColor = (COLORREF)-1;
+
+typedef struct
+{
+    int x, y;
+    DWORD tick;
+} TrailPoint;
+static TrailPoint s_trail[TRAIL_MAX];
+static int s_trailCount = 0;
+static HCURSOR s_trailCursor = NULL;
+static BYTE *s_trailBits = NULL;
+static int s_trailW = 0, s_trailH = 0, s_trailHotX = 0, s_trailHotY = 0;
+static const int s_trailCounts[3] = {6, 10, 16};
+
 static void PresentOverlay(void);
 static void BeginFullscreenRender(void);
 static void EndFullscreenRender(void);
@@ -115,11 +131,34 @@ static void UpdateCrosshair(void)
     s_crossColor = color;
 }
 
+/* Radial-gradient disc used by both the highlighter and the breath glow.
+ * The window is sized to the radius plus a 2px margin on each side. */
+static void DrawGlowDisc(LayerWin *win, int r, COLORREF color, int peakA)
+{
+    int dx, dy, rr = r * r, size = r * 2 + 5;
+    int cr = (int)GetRValue(color);
+    int cg = (int)GetGValue(color);
+    int cb = (int)GetBValue(color);
+    if (!Layer_Ensure(win, size, size))
+        return;
+    Layer_Begin(win);
+    for (dy = -r; dy <= r; dy++)
+    {
+        for (dx = -r; dx <= r; dx++)
+        {
+            int d2 = dx * dx + dy * dy;
+            if (d2 <= rr)
+                BlendPixel(r + 2 + dx, r + 2 + dy, cr, cg, cb,
+                           peakA - (peakA * d2) / rr);
+        }
+    }
+    Layer_Present(win, g_app.cursorX - r - 2, g_app.cursorY - r - 2);
+}
+
 static void UpdateHighlighter(void)
 {
-    int dx, dy, r, size, rr, cr, cg, cb;
+    int r;
     COLORREF color;
-
     if (!g_app.cfg.highlighter)
     {
         if (s_highlight.used) Layer_Destroy(&s_highlight);
@@ -132,27 +171,7 @@ static void UpdateHighlighter(void)
         s_hlX == g_app.cursorX && s_hlY == g_app.cursorY &&
         s_hlR == r && s_hlColor == color)
         return;
-    size = r * 2 + 5;
-    rr = r * r;
-    if (!Layer_Ensure(&s_highlight, size, size))
-        return;
-    cr = (int)GetRValue(color);
-    cg = (int)GetGValue(color);
-    cb = (int)GetBValue(color);
-    Layer_Begin(&s_highlight);
-    for (dy = -r; dy <= r; dy++)
-    {
-        for (dx = -r; dx <= r; dx++)
-        {
-            int d2 = dx * dx + dy * dy;
-            int a;
-            if (d2 > rr)
-                continue;
-            a = 70 - (70 * d2) / rr;
-            BlendPixel(r + 2 + dx, r + 2 + dy, cr, cg, cb, a);
-        }
-    }
-    Layer_Present(&s_highlight, g_app.cursorX - r - 2, g_app.cursorY - r - 2);
+    DrawGlowDisc(&s_highlight, r, color, 70);
     s_hlX = g_app.cursorX;
     s_hlY = g_app.cursorY;
     s_hlR = r;
@@ -178,6 +197,38 @@ static void UpdateClickFx(void)
         Render_ClickEffectOne(i, half, half);
         Layer_Present(win, e->x - half, e->y - half);
     }
+}
+
+static int s_glowX = -1, s_glowY = -1, s_glowR = -1;
+static COLORREF s_glowColor = (COLORREF)-1;
+
+static void UpdateBreathGlow(void)
+{
+    int r, phase;
+    DWORD now;
+    COLORREF color;
+    if (!g_app.cfg.breathGlow)
+    {
+        if (s_glow.used) Layer_Destroy(&s_glow);
+        s_glowX = -1;
+        s_glowColor = (COLORREF)-1;
+        return;
+    }
+    now = GetTickCount();
+    /* Slow breath: radius and brightness ease in/out over ~2.4s. */
+    phase = (int)(now % 2400) / 50;  /* 48 steps for the full cycle */
+    if (phase > 24)
+        phase = 48 - phase;
+    r = EffectScale(40) + (EffectScale(12) * phase) / 24;
+    color = g_palette[g_app.cfg.glowColor];
+    if (s_glow.used && s_glowX == g_app.cursorX && s_glowY == g_app.cursorY &&
+        s_glowR == r && s_glowColor == color)
+        return;
+    DrawGlowDisc(&s_glow, r, color, 110);
+    s_glowX = g_app.cursorX;
+    s_glowY = g_app.cursorY;
+    s_glowR = r;
+    s_glowColor = color;
 }
 
 static void UpdateNearEffects(void)
@@ -224,6 +275,169 @@ static void EndFullscreenRender(void)
     PresentOverlay();
 }
 
+static void Trail_ReleaseCache(void)
+{
+    if (s_trailBits != NULL)
+    {
+        HeapFree(GetProcessHeap(), 0, s_trailBits);
+        s_trailBits = NULL;
+    }
+    s_trailCursor = NULL;
+    s_trailW = 0;
+    s_trailH = 0;
+    s_trailHotX = 0;
+    s_trailHotY = 0;
+}
+
+void EffectWindows_ResetTrail(void)
+{
+    s_trailCount = 0;
+    Trail_ReleaseCache();
+}
+
+static void Trail_Poll(DWORD now)
+{
+    int maxCount, i;
+    if (!g_app.cfg.cursorTrail)
+    {
+        EffectWindows_ResetTrail();
+        return;
+    }
+    maxCount = s_trailCounts[g_app.cfg.cursorTrailLen];
+    if (s_trailCount > maxCount)
+        s_trailCount = maxCount;
+    if (s_trailCount > 0)
+    {
+        TrailPoint *last = &s_trail[s_trailCount - 1];
+        if (last->x == g_app.cursorX && last->y == g_app.cursorY)
+            return;
+        if (now - last->tick < TRAIL_STEP_MS)
+            return;
+    }
+    if (s_trailCount == maxCount)
+    {
+        for (i = 1; i < maxCount; i++)
+            s_trail[i - 1] = s_trail[i];
+        s_trailCount = maxCount - 1;
+    }
+    s_trail[s_trailCount].x = g_app.cursorX;
+    s_trail[s_trailCount].y = g_app.cursorY;
+    s_trail[s_trailCount].tick = now;
+    s_trailCount++;
+}
+
+static BOOL Trail_Active(DWORD now)
+{
+    int i, life;
+    if (!g_app.cfg.cursorTrail || s_trailCount <= 0)
+        return FALSE;
+    life = s_trailCounts[g_app.cfg.cursorTrailLen] * TRAIL_STEP_MS;
+    for (i = 0; i < s_trailCount; i++)
+    {
+        if ((DWORD)(now - s_trail[i].tick) < (DWORD)life)
+            return TRUE;
+    }
+    return FALSE;
+}
+
+static BOOL Trail_UpdateBits(void)
+{
+    HCURSOR hCursor = CursorHide_CurrentCursor();
+    if (hCursor == NULL)
+        return FALSE;
+    if (hCursor != s_trailCursor || s_trailBits == NULL)
+    {
+        Trail_ReleaseCache();
+        s_trailCursor = hCursor;
+        s_trailBits = Render_CursorPixels(hCursor,
+                                          &s_trailW, &s_trailH,
+                                          &s_trailHotX, &s_trailHotY);
+        if (s_trailBits == NULL)
+            return FALSE;
+    }
+    return TRUE;
+}
+
+static void Trail_Render(DWORD now)
+{
+    int i, px, py, life, alpha;
+    if (!Trail_Active(now) || !Trail_UpdateBits())
+        return;
+    life = s_trailCounts[g_app.cfg.cursorTrailLen] * TRAIL_STEP_MS;
+    for (i = 0; i < s_trailCount; i++)
+    {
+        int age = (int)(now - s_trail[i].tick);
+        int dstX, dstY;
+        if (age < 0 || age >= life)
+            continue;
+        alpha = (110 * (life - age)) / life;
+        dstX = s_trail[i].x - g_app.screenX - s_trailHotX;
+        dstY = s_trail[i].y - g_app.screenY - s_trailHotY;
+        for (py = 0; py < s_trailH; py++)
+        {
+            for (px = 0; px < s_trailW; px++)
+            {
+                BYTE *s = s_trailBits + (py * s_trailW + px) * 4;
+                int a = (s[3] * alpha) / 255;
+                if (a > 0)
+                    BlendPixel(dstX + px, dstY + py, s[2], s[1], s[0], a);
+            }
+        }
+    }
+}
+
+/* Speed streaks trail behind fast pointer motion on the full-screen overlay. */
+static void Render_SpeedLines(DWORD now)
+{
+    int vx = g_app.velX, vy = g_app.velY;
+    int mag, len, i, k, cx, cy, stepX, stepY;
+    DWORD age;
+    if (!g_app.cfg.speedLines)
+        return;
+    age = now - g_app.velTick;
+    if (age > 350)
+        return;
+    cx = g_app.cursorX - g_app.screenX;
+    cy = g_app.cursorY - g_app.screenY;
+    mag = vx * vx + vy * vy;
+    if (mag < 25)
+        return;
+    /* Normalise by the larger component; cheap and overflow-safe. */
+    {
+        int ax = vx < 0 ? -vx : vx;
+        int ay = vy < 0 ? -vy : vy;
+        int d = ax > ay ? ax : ay;
+        if (d < 1) d = 1;
+        stepX = (vx * 256) / d;
+        stepY = (vy * 256) / d;
+    }
+    {
+        static const int lenScale[3] = {60, 100, 150};
+        COLORREF color = g_palette[g_app.cfg.speedColor];
+        int cr = (int)GetRValue(color);
+        int cg = (int)GetGValue(color);
+        int cb = (int)GetBValue(color);
+        int cap = lenScale[g_app.cfg.speedLen];
+        len = mag / 4;
+        if (len > cap)
+            len = cap;
+        for (i = -1; i <= 1; i++)
+        {
+            int px = cx - i * 7, py = cy + i * 7;
+            for (k = 0; k < len; k += 2)
+            {
+                int a = (210 * (len - k) * (350 - (int)age)) / (len * 350);
+                int sx = px - (stepX * k) / 256;
+                int sy = py - (stepY * k) / 256;
+                /* Extend opposite to the motion direction, 3px thick. */
+                BlendPixel(sx, sy, cr, cg, cb, a);
+                BlendPixel(sx + 1, sy, cr, cg, cb, a);
+                BlendPixel(sx, sy + 1, cr, cg, cb, a);
+            }
+        }
+    }
+}
+
 /* Spotlight and KeyViz share the one full-screen layered window. They must be
  * composed in a single pass, otherwise whichever draws last wipes the other. */
 static void UpdateFullscreenEffects(void)
@@ -233,9 +447,12 @@ static void UpdateFullscreenEffects(void)
     BOOL keyOn = KeyViz_IsActive();
     DWORD stamp = KeyViz_GetStamp();
     DWORD now = GetTickCount();
+    BOOL trailActive = Trail_Active(now);
+    BOOL speedActive = g_app.cfg.speedLines && g_app.velTick != 0 &&
+                       now - g_app.velTick < 350;
     BOOL dirty = FALSE;
 
-    if (!spotOn && !keyOn)
+    if (!spotOn && !keyOn && !trailActive && !speedActive)
     {
         if (s_fullVisible)
         {
@@ -251,6 +468,8 @@ static void UpdateFullscreenEffects(void)
     }
     if (!s_fullVisible || spotOn != s_spotWasOn)
         dirty = TRUE;
+    if (trailActive || speedActive)
+        dirty = TRUE;
     if (spotOn && (g_app.cursorX != s_spotLastX || g_app.cursorY != s_spotLastY))
         dirty = TRUE;
     if (keyOn && stamp != s_lastKeyStamp)
@@ -259,7 +478,8 @@ static void UpdateFullscreenEffects(void)
         dirty = TRUE;
     if (!dirty)
         return;
-    if (s_fullVisible && now - s_fullLastTick < 30)
+    if (s_fullVisible &&
+        now - s_fullLastTick < ((trailActive || speedActive) ? (DWORD)16 : (DWORD)30))
         return;
 
     s_fullLastTick = now;
@@ -274,6 +494,10 @@ static void UpdateFullscreenEffects(void)
         Render_Spotlight();
     if (keyOn)
         Render_KeyViz();
+    if (trailActive)
+        Trail_Render(now);
+    if (speedActive)
+        Render_SpeedLines(now);
     EndFullscreenRender();
     s_lastKeyStamp = keyOn ? stamp : 0;
     s_fullVisible = TRUE;
@@ -283,8 +507,10 @@ void EffectWindows_Update(void)
 {
     if (g_app.bits == NULL)
         return;
+    Trail_Poll(GetTickCount());
     UpdateCrosshair();
     UpdateHighlighter();
+    UpdateBreathGlow();
     UpdateClickFx();
     UpdateNearEffects();
     UpdateFullscreenEffects();
@@ -296,11 +522,13 @@ void EffectWindows_Destroy(void)
     if (s_hLine.used) Layer_Destroy(&s_hLine);
     if (s_vLine.used) Layer_Destroy(&s_vLine);
     if (s_highlight.used) Layer_Destroy(&s_highlight);
+    if (s_glow.used) Layer_Destroy(&s_glow);
     for (i = 0; i < MAX_CLICK_FX; i++)
         if (s_clickFx[i].used) Layer_Destroy(&s_clickFx[i]);
     if (s_near.used) Layer_Destroy(&s_near);
     s_crossX = -1;
     s_hlX = -1;
+    EffectWindows_ResetTrail();
     if (s_fullVisible && g_app.bits != NULL)
     {
         BeginFullscreenRender();

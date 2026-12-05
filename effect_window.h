@@ -5,5 +5,6 @@
 void EffectWindows_Init(void);
 void EffectWindows_Update(void);
 void EffectWindows_Destroy(void);
+void EffectWindows_ResetTrail(void);
 
 #endif

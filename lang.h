@@ -21,8 +21,16 @@
     X(TARGET_DRAG, L"拖拽颜色", L"Drag color") \
     X(TARGET_DOUBLE, L"双击颜色", L"Double click color") \
     X(TARGET_LONG, L"长按颜色", L"Long press color") \
+    X(TARGET_GLOW, L"光晕颜色", L"Glow color") \
+    X(TARGET_SPEED, L"速度线颜色", L"Speed line color") \
     X(QUICK_SHAKE, L"快速晃动放大指针", L"Shake to locate pointer") \
     X(CTRL_LOCATE, L"双击 Ctrl 定位鼠标", L"Double Ctrl to locate pointer") \
+    X(CURSOR_TRAIL_ON, L"启用光标残影", L"Enable cursor trail") \
+    X(CURSOR_TRAIL, L"光标残影", L"Cursor trail") \
+    X(TRAIL_LEN, L"残影长度", L"Trail length") \
+    X(TRAIL_SHORT, L"短", L"Short") \
+    X(TRAIL_MEDIUM, L"中", L"Medium") \
+    X(TRAIL_LONG, L"长", L"Long") \
     X(PICKER_STOP, L"停止屏幕取色", L"Stop color picker") \
     X(PICKER_START, L"启动屏幕取色", L"Start color picker") \
     X(KEY_VIZ, L"按键可视化", L"Key visualization") \
@@ -69,6 +77,14 @@
     X(HIGHLIGHTER_ON, L"启用荧光笔", L"Enable highlighter") \
     X(HIGHLIGHTER, L"荧光笔", L"Highlighter") \
     X(CLICKFX_ON, L"启用点击效果", L"Enable click effects") \
+    X(CLICK_FIREWORK, L"点击烟花", L"Click fireworks") \
+    X(CLICK_FIREWORK_ON, L"启用点击烟花", L"Enable click fireworks") \
+    X(FIREWORK_COLOR, L"烟花颜色", L"Firework color") \
+    X(BREATH_GLOW, L"呼吸光晕", L"Breathing glow") \
+    X(BREATH_GLOW_ON, L"启用呼吸光晕", L"Enable breathing glow") \
+    X(SPEED_LINES, L"速度线", L"Speed lines") \
+    X(SPEED_LINES_ON, L"启用速度线", L"Enable speed lines") \
+    X(SPEED_LEN, L"速度线长度", L"Speed line length") \
     X(WHEEL_EFFECT, L"滚轮效果", L"Wheel effects") \
     X(CLICK_FX, L"点击效果", L"Click effects") \
     X(CLICK_TEXT, L"显示按键文字", L"Show button text") \

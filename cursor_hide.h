@@ -10,5 +10,6 @@ void CursorHide_OnMouseActivity(void);
 void CursorHide_Sync(void);
 void CursorHide_Reset(void);
 void CursorHide_Shutdown(void);
+HCURSOR CursorHide_CurrentCursor(void);
 
 #endif

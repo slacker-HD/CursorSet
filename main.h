@@ -46,6 +46,12 @@ typedef enum
     COUNT_NORMAL,
     COUNT_LOW
 } CountMode;
+typedef enum
+{
+    SPEED_SHORT,
+    SPEED_NORMAL,
+    SPEED_LONG
+} SpeedLenMode;
 
 #define PAL_WHITE 0
 #define PAL_RED 1
@@ -77,6 +83,14 @@ typedef struct
     int maxStars;
     int posX, posY;
     BOOL shakeZoom;
+    BOOL cursorTrail;
+    int cursorTrailLen;
+    BOOL clickFirework;
+    int fireworkColor;   /* -1 = multi-color, 0..7 = palette index */
+    BOOL breathGlow;
+    BOOL speedLines;
+    int speedColor;
+    int speedLen;
     BOOL crosshair;
     BOOL highlighter;
     BOOL clickFx;
@@ -102,6 +116,7 @@ typedef struct
     int autoHotkeyVk;
     int crosshairColor;
     int highlighterColor;
+    int glowColor;
     int clickLeftColor;
     int clickRightColor;
     int clickMiddleColor;
@@ -148,6 +163,8 @@ typedef struct
     ClickEffect clickFx[MAX_CLICK_FX];
     int cursorX, cursorY;
     int lastX, lastY;
+    int velX, velY;         /* recent pointer velocity for speed lines */
+    DWORD velTick;
     BOOL cursorIdle;
     DWORD lastMoveTick;
     Config cfg;

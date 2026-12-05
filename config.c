@@ -8,29 +8,6 @@
 
 static WCHAR g_iniPath[MAX_PATH];
 
-static void IntToStr(int v, WCHAR *out)
-{
-    WCHAR tmp[16];
-    int n = 0, neg = 0;
-    if (v < 0)
-    {
-        neg = 1;
-        v = -v;
-    }
-    if (v == 0)
-        tmp[n++] = L'0';
-    while (v > 0)
-    {
-        tmp[n++] = (WCHAR)(L'0' + (v % 10));
-        v /= 10;
-    }
-    if (neg)
-        *out++ = L'-';
-    while (n > 0)
-        *out++ = tmp[--n];
-    *out = 0;
-}
-
 static void BuildPath(void)
 {
     WCHAR dir[MAX_PATH];
@@ -52,6 +29,14 @@ void Config_Init(void)
     g_app.cfg.posX = 0;
     g_app.cfg.posY = 0;
     g_app.cfg.shakeZoom = TRUE;
+    g_app.cfg.cursorTrail = TRUE;
+    g_app.cfg.cursorTrailLen = 1;
+    g_app.cfg.clickFirework = TRUE;
+    g_app.cfg.fireworkColor = -1;
+    g_app.cfg.breathGlow = FALSE;
+    g_app.cfg.speedLines = FALSE;
+    g_app.cfg.speedColor = PAL_CYAN;
+    g_app.cfg.speedLen = SPEED_NORMAL;
     g_app.cfg.crosshair = FALSE;
     g_app.cfg.highlighter = FALSE;
     g_app.cfg.clickFx = TRUE;
@@ -72,6 +57,7 @@ void Config_Init(void)
     g_app.cfg.autoHotkeyVk = VK_F7;
     g_app.cfg.crosshairColor = PAL_WHITE;
     g_app.cfg.highlighterColor = PAL_YELLOW;
+    g_app.cfg.glowColor = PAL_CYAN;
     g_app.cfg.clickLeftColor = PAL_RED;
     g_app.cfg.clickRightColor = PAL_GREEN;
     g_app.cfg.clickMiddleColor = PAL_CYAN;
@@ -91,7 +77,7 @@ static int GetInt(const WCHAR *key, int def)
 static void PutInt(const WCHAR *key, int value)
 {
     WCHAR buf[32];
-    IntToStr(value, buf);
+    IntToW(value, buf);
     WritePrivateProfileStringW(INI_SECTION, key, buf, g_iniPath);
 }
 
@@ -105,6 +91,10 @@ typedef struct
 static const ScalarCfg g_boolCfg[] = {
     {L"Always", TRUE, offsetof(Config, idleFade)},
     {L"ShakeZoom", TRUE, offsetof(Config, shakeZoom)},
+    {L"CursorTrail", TRUE, offsetof(Config, cursorTrail)},
+    {L"ClickFirework", TRUE, offsetof(Config, clickFirework)},
+    {L"BreathGlow", FALSE, offsetof(Config, breathGlow)},
+    {L"SpeedLines", FALSE, offsetof(Config, speedLines)},
     {L"Crosshair", FALSE, offsetof(Config, crosshair)},
     {L"Highlighter", FALSE, offsetof(Config, highlighter)},
     {L"ClickFx", TRUE, offsetof(Config, clickFx)},
@@ -122,6 +112,8 @@ static const ScalarCfg g_boolCfg[] = {
 static const ScalarCfg g_colorCfg[] = {
     {L"CrosshairColor", PAL_WHITE, offsetof(Config, crosshairColor)},
     {L"HighlighterColor", PAL_YELLOW, offsetof(Config, highlighterColor)},
+    {L"GlowColor", PAL_CYAN, offsetof(Config, glowColor)},
+    {L"SpeedColor", PAL_CYAN, offsetof(Config, speedColor)},
     {L"ClickLeftColor", PAL_RED, offsetof(Config, clickLeftColor)},
     {L"ClickRightColor", PAL_GREEN, offsetof(Config, clickRightColor)},
     {L"ClickMiddleColor", PAL_CYAN, offsetof(Config, clickMiddleColor)},
@@ -133,6 +125,12 @@ static const ScalarCfg g_colorCfg[] = {
 
 #define CFG_INT(offset) (*(int *)((BYTE *)&g_app.cfg + (offset)))
 #define ARRAY_LEN(a) ((int)(sizeof(a) / sizeof((a)[0])))
+
+static int ClampInt(const WCHAR *key, int def, int lo, int hi)
+{
+    int v = GetInt(key, def);
+    return (v >= lo && v <= hi) ? v : def;
+}
 
 void Config_Load(void)
 {
@@ -150,14 +148,10 @@ void Config_Load(void)
         else if ((v & SHAPE_ALL) != 0) g_app.cfg.shape = (ShapeMode)(v & SHAPE_ALL);
         else g_app.cfg.shape = SHAPE_BUBBLE | SHAPE_STAR;
     }
-    v = GetInt(L"Language", 0);
-    g_app.cfg.lang = (v == 1) ? 1 : 0;
-    v = GetInt(L"Color", 4);
-    g_app.cfg.color = (v >= 0 && v <= 4) ? (ColorMode)v : COL_MULTI;
-    v = GetInt(L"Size", 2);
-    g_app.cfg.size = (v >= 0 && v <= 2) ? (SizeMode)v : SIZE_MIXED;
-    v = GetInt(L"MaxStar", 1);
-    g_app.cfg.count = (v >= 0 && v <= 2) ? (CountMode)(2 - v) : COUNT_NORMAL;
+    g_app.cfg.lang = (GetInt(L"Language", 0) == 1) ? 1 : 0;
+    g_app.cfg.color = (ColorMode)ClampInt(L"Color", 4, 0, 4);
+    g_app.cfg.size = (SizeMode)ClampInt(L"Size", 2, 0, 2);
+    g_app.cfg.count = (CountMode)(2 - ClampInt(L"MaxStar", 1, 0, 2));
     for (v = 0; v < ARRAY_LEN(g_boolCfg); v++)
         CFG_INT(g_boolCfg[v].offset) = GetInt(g_boolCfg[v].key, g_boolCfg[v].def) != 0;
     /* CursorWrap owns the screen edge; WindowReveal cannot use it at the same time. */
@@ -173,24 +167,20 @@ void Config_Load(void)
     g_app.cfg.posX = v;
     v = GetInt(L"PosY", 0);
     g_app.cfg.posY = v;
-    v = GetInt(L"AutoButton", 0);
-    g_app.cfg.autoButton = (v >= 0 && v <= 2) ? v : 0;
-    v = GetInt(L"AutoInterval", 200);
-    g_app.cfg.autoInterval = (v >= 50 && v <= 60000) ? v : 200;
-    v = GetInt(L"AutoCount", 50);
-    g_app.cfg.autoCount = (v >= 0 && v <= 100000) ? v : 50;
-    v = GetInt(L"AutoPattern", 0);
-    g_app.cfg.autoPattern = (v >= 0 && v <= 2) ? v : 0;
-    v = GetInt(L"AutoHoldMs", 0);
-    g_app.cfg.autoHoldMs = (v >= 0 && v <= 1000) ? v : 0;
-    v = GetInt(L"AutoCountdown", 0);
-    g_app.cfg.autoCountdown = v != 0;
-    v = GetInt(L"AutoHotkeyMod", 0);
-    g_app.cfg.autoHotkeyMod = (v >= 0 && v <= 7) ? v : 0;
-    v = GetInt(L"AutoHotkeyVk", VK_F7);
-    g_app.cfg.autoHotkeyVk = (v > 0 && v < 256 && v != VK_ESCAPE) ? v : (int)VK_F7;
-    v = GetInt(L"HideIdleSec", 5);
-    g_app.cfg.hideIdleSec = (v >= 1 && v <= 60) ? v : 5;
+    g_app.cfg.autoButton = ClampInt(L"AutoButton", 0, 0, 2);
+    g_app.cfg.autoInterval = ClampInt(L"AutoInterval", 200, 50, 60000);
+    g_app.cfg.autoCount = ClampInt(L"AutoCount", 50, 0, 100000);
+    g_app.cfg.autoPattern = ClampInt(L"AutoPattern", 0, 0, 2);
+    g_app.cfg.autoHoldMs = ClampInt(L"AutoHoldMs", 0, 0, 1000);
+    g_app.cfg.autoCountdown = GetInt(L"AutoCountdown", 0) != 0;
+    g_app.cfg.autoHotkeyMod = ClampInt(L"AutoHotkeyMod", 0, 0, 7);
+    g_app.cfg.autoHotkeyVk = ClampInt(L"AutoHotkeyVk", VK_F7, 1, 255);
+    if (g_app.cfg.autoHotkeyVk == VK_ESCAPE)
+        g_app.cfg.autoHotkeyVk = VK_F7;
+    g_app.cfg.hideIdleSec = ClampInt(L"HideIdleSec", 5, 1, 60);
+    g_app.cfg.cursorTrailLen = ClampInt(L"CursorTrailLen", 1, 0, 2);
+    g_app.cfg.speedLen = ClampInt(L"SpeedLen", SPEED_NORMAL, 0, 2);
+    g_app.cfg.fireworkColor = ClampInt(L"FireworkColor", -1, -1, PALETTE_COUNT - 1);
     /* 删除旧版本遗留的无用键 */
     WritePrivateProfileStringW(INI_SECTION, L"Trail", NULL, g_iniPath);
     WritePrivateProfileStringW(INI_SECTION, L"Info", NULL, g_iniPath);
@@ -224,4 +214,7 @@ void Config_Save(void)
     PutInt(L"AutoHotkeyMod", g_app.cfg.autoHotkeyMod);
     PutInt(L"AutoHotkeyVk", g_app.cfg.autoHotkeyVk);
     PutInt(L"HideIdleSec", g_app.cfg.hideIdleSec);
+    PutInt(L"CursorTrailLen", g_app.cfg.cursorTrailLen);
+    PutInt(L"SpeedLen", g_app.cfg.speedLen);
+    PutInt(L"FireworkColor", g_app.cfg.fireworkColor);
 }

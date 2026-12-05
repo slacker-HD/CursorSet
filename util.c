@@ -108,3 +108,26 @@ void ZeroStruct(void *p, int n)
     int i;
     for (i = 0; i < n; i++) b[i] = 0;
 }
+
+void IntToW(int v, WCHAR *out)
+{
+    WCHAR tmp[16];
+    int n = 0, neg = 0;
+    if (v < 0)
+    {
+        neg = 1;
+        v = -v;
+    }
+    if (v == 0)
+        tmp[n++] = L'0';
+    while (v > 0)
+    {
+        tmp[n++] = (WCHAR)(L'0' + (v % 10));
+        v /= 10;
+    }
+    if (neg)
+        *out++ = L'-';
+    while (n > 0)
+        *out++ = tmp[--n];
+    *out = 0;
+}

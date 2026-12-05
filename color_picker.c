@@ -71,22 +71,30 @@ static void AppendDec(char **p, int v)
         *(*p)++ = tmp[--n];
 }
 
-static void FormatRgb(char out[20], COLORREF color)
+/* Shared "LBL(a,b,c)" formatter for the RGB and HSV readout lines. */
+static void FormatTriple(char *out, char a, char b, char c,
+                         int v1, int v2, int v3)
 {
     char *p = out;
-    *p++ = 'R'; *p++ = 'G'; *p++ = 'B'; *p++ = '(';
-    AppendDec(&p, (int)GetRValue(color));
+    *p++ = a; *p++ = b; *p++ = c; *p++ = '(';
+    AppendDec(&p, v1);
     *p++ = ',';
-    AppendDec(&p, (int)GetGValue(color));
+    AppendDec(&p, v2);
     *p++ = ',';
-    AppendDec(&p, (int)GetBValue(color));
+    AppendDec(&p, v3);
     *p++ = ')';
     *p = 0;
 }
 
+static void FormatRgb(char out[20], COLORREF color)
+{
+    FormatTriple(out, 'R', 'G', 'B',
+                 (int)GetRValue(color), (int)GetGValue(color),
+                 (int)GetBValue(color));
+}
+
 static void FormatHsv(char out[20], COLORREF color)
 {
-    char *p = out;
     int r = (int)GetRValue(color), g = (int)GetGValue(color), b = (int)GetBValue(color);
     int max = r > g ? (r > b ? r : b) : (g > b ? g : b);
     int min = r < g ? (r < b ? r : b) : (g < b ? g : b);
@@ -101,14 +109,7 @@ static void FormatHsv(char out[20], COLORREF color)
         else h = (r - g) * 60 / d + 240;
         if (h < 0) h += 360;
     }
-    *p++ = 'H'; *p++ = 'S'; *p++ = 'V'; *p++ = '(';
-    AppendDec(&p, h);
-    *p++ = ',';
-    AppendDec(&p, s);
-    *p++ = ',';
-    AppendDec(&p, v);
-    *p++ = ')';
-    *p = 0;
+    FormatTriple(out, 'H', 'S', 'V', h, s, v);
 }
 
 static void RefreshText(void)

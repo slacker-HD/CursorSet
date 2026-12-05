@@ -1,6 +1,7 @@
 /* CursorHide: hide the system cursor after keyboard input or idle time. */
 #include "main.h"
 #include "cursor_hide.h"
+#include "cursor_zoom.h"
 #include "util.h"
 
 #define CH_MOVE_THRESHOLD 3
@@ -31,6 +32,7 @@ static BOOL s_hidden = FALSE;
 static BOOL s_saved = FALSE;
 static HCURSOR s_originals[CH_CURSOR_COUNT];
 static HCURSOR s_transparent = NULL;
+static HCURSOR s_realCursor = NULL;   /* real pointer shape captured before hiding */
 static BOOL s_hasPos = FALSE;
 static int s_anchorX = 0, s_anchorY = 0;
 static DWORD s_lastActivity = 0;
@@ -66,10 +68,28 @@ static void CursorHide_Hide(void)
         s_transparent = CreateBlankCursor();
     if (s_transparent == NULL)
         return;
+    /* Capture the real pointer before every system cursor is replaced, so
+     * overlays (cursor trail) can draw the actual shape after hide. */
+    {
+        CURSORINFO ci;
+        ZeroStruct(&ci, sizeof(ci));
+        ci.cbSize = sizeof(ci);
+        if (GetCursorInfo(&ci) && ci.hCursor != NULL)
+        {
+            HCURSOR copy = (HCURSOR)CopyCursor(ci.hCursor);
+            if (copy != NULL)
+            {
+                if (s_realCursor != NULL)
+                    DestroyCursor(s_realCursor);
+                s_realCursor = copy;
+            }
+        }
+    }
     CursorHide_SaveCursors();
     for (i = 0; i < CH_CURSOR_COUNT; i++)
         ApplySystemCursor(s_transparent, s_cursorIds[i]);
     s_hidden = TRUE;
+    Render_SetCursorRecoveryMarker(TRUE);
 }
 
 static void CursorHide_Show(void)
@@ -83,6 +103,7 @@ static void CursorHide_Show(void)
             ApplySystemCursor(s_originals[i], s_cursorIds[i]);
     }
     s_hidden = FALSE;
+    Render_SetCursorRecoveryMarker(FALSE);
 }
 
 static void CursorHide_Activity(void)
@@ -190,6 +211,26 @@ void CursorHide_Reset(void)
     CursorHide_Init();
 }
 
+HCURSOR CursorHide_CurrentCursor(void)
+{
+    CURSORINFO ci;
+    if (s_hidden)
+    {
+        /* The live cursor is now a transparent one; use the real shape we
+         * copied just before hiding, exactly like the magnify effect does. */
+        if (s_realCursor != NULL)
+            return s_realCursor;
+        if (s_saved && s_originals[0] != NULL)
+            return s_originals[0];
+        return NULL;
+    }
+    ZeroStruct(&ci, sizeof(ci));
+    ci.cbSize = sizeof(ci);
+    if (GetCursorInfo(&ci) && ci.hCursor != NULL)
+        return ci.hCursor;
+    return NULL;
+}
+
 void CursorHide_Shutdown(void)
 {
     int i;
@@ -206,6 +247,11 @@ void CursorHide_Shutdown(void)
             DestroyCursor(s_originals[i]);
             s_originals[i] = NULL;
         }
+    }
+    if (s_realCursor != NULL)
+    {
+        DestroyCursor(s_realCursor);
+        s_realCursor = NULL;
     }
     s_saved = FALSE;
 }
