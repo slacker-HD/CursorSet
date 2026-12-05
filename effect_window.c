@@ -18,7 +18,18 @@
 #define NEAR_W        360
 #define NEAR_H        260
 #define TRAIL_MAX     16
-#define TRAIL_STEP_MS 40
+
+/* Trail sampling must track the animation tick rate: on XP the tick is
+ * slowed to ~50ms, so sampling at a fixed 40ms makes old points expire too
+ * early and the trail looks much shorter. Derived once at startup. */
+static int s_trailStepMs = 40;
+
+static void InitTrailStep(void)
+{
+#pragma warning(suppress : 4996)
+    DWORD ver = GetVersion();
+    s_trailStepMs = ((ver & 0xff) < 6) ? 50 : 40;
+}
 
 static LayerWin s_hLine, s_vLine, s_highlight, s_glow;
 static LayerWin s_clickFx[MAX_CLICK_FX];
@@ -53,6 +64,7 @@ static void EndFullscreenRender(void);
 
 void EffectWindows_Init(void)
 {
+    InitTrailStep();
     Layer_RegisterClass();
 }
 
@@ -311,7 +323,7 @@ static void Trail_Poll(DWORD now)
         TrailPoint *last = &s_trail[s_trailCount - 1];
         if (last->x == g_app.cursorX && last->y == g_app.cursorY)
             return;
-        if (now - last->tick < TRAIL_STEP_MS)
+        if (now - last->tick < (DWORD)s_trailStepMs)
             return;
     }
     if (s_trailCount == maxCount)
@@ -331,7 +343,7 @@ static BOOL Trail_Active(DWORD now)
     int i, life;
     if (!g_app.cfg.cursorTrail || s_trailCount <= 0)
         return FALSE;
-    life = s_trailCounts[g_app.cfg.cursorTrailLen] * TRAIL_STEP_MS;
+    life = s_trailCounts[g_app.cfg.cursorTrailLen] * s_trailStepMs;
     for (i = 0; i < s_trailCount; i++)
     {
         if ((DWORD)(now - s_trail[i].tick) < (DWORD)life)
@@ -363,7 +375,7 @@ static void Trail_Render(DWORD now)
     int i, px, py, life, alpha;
     if (!Trail_Active(now) || !Trail_UpdateBits())
         return;
-    life = s_trailCounts[g_app.cfg.cursorTrailLen] * TRAIL_STEP_MS;
+    life = s_trailCounts[g_app.cfg.cursorTrailLen] * s_trailStepMs;
     for (i = 0; i < s_trailCount; i++)
     {
         int age = (int)(now - s_trail[i].tick);

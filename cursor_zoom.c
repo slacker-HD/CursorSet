@@ -6,6 +6,7 @@
 
 static BOOL s_cursorHidden = FALSE;
 static HCURSOR s_savedCursor = NULL;
+static BOOL s_alphaFromMask = FALSE;  /* DrawIconEx gave no alpha; use AND mask */
 
 #define RECOVER_FILE L"cursorset_zoom.recover"
 
@@ -151,6 +152,37 @@ BYTE *Render_CursorPixels(HICON hIcon, int *outW, int *outH, int *hotX, int *hot
     oldBmp = (HBITMAP)SelectObject(hdc, hbm);
     DrawIconEx(hdc, 0, 0, hIcon, w, h, 0, NULL, DI_NORMAL);
     SelectObject(hdc, oldBmp);
+    /* DrawIconEx into a 32bpp BI_RGB DIB leaves alpha at 0 on XP/VMware/RDP:
+     * the colour cursor comes back fully transparent and the trail vanishes.
+     * Detect that case and derive opacity from the 1bpp AND mask instead. */
+    {
+        BOOL alphaUsable = FALSE;
+        BOOL maskHasShape = FALSE;
+        int k;
+        for (k = 3; k < w * h * 4; k += 4)
+        {
+            if (dibBits[k] != 0)
+            {
+                alphaUsable = TRUE;
+                break;
+            }
+        }
+        /* Only fall back when the AND mask actually carries a shape. Some
+         * modern cursors have an all-zero mask (shape lives in the alpha
+         * channel); deriving from that would draw a solid block. */
+        if (maskBits != NULL)
+        {
+            for (k = 0; k < stride * maskH; k++)
+            {
+                if (maskBits[k] != 0)
+                {
+                    maskHasShape = TRUE;
+                    break;
+                }
+            }
+        }
+        s_alphaFromMask = (ii.hbmColor != NULL) && !alphaUsable && maskHasShape;
+    }
     out = (BYTE *)HeapAlloc(GetProcessHeap(), 0, w * h * 4);
     if (out != NULL)
     {
@@ -160,25 +192,16 @@ BYTE *Render_CursorPixels(HICON hIcon, int *outW, int *outH, int *hotX, int *hot
             {
                 BYTE *s = dibBits + (y * w + x) * 4;
                 BYTE *d = out + (y * w + x) * 4;
+                int andBit = 0;
+                if (maskBits != NULL && y < maskH && x / 8 < stride)
+                    andBit = (maskBits[y * stride + x / 8] >> (7 - (x % 8))) & 1;
                 d[0] = s[0];
                 d[1] = s[1];
                 d[2] = s[2];
-                if (ii.hbmColor != NULL)
-                {
-                    /* Colour cursor: DrawIconEx already rendered the true
-                     * alpha (including anti-aliased edges). The 1bpp AND
-                     * mask does not match it and would trim the shape. */
-                    d[3] = s[3];
-                }
+                if (ii.hbmColor != NULL && !s_alphaFromMask)
+                    d[3] = s[3];  /* real per-pixel alpha available */
                 else
-                {
-                    /* Monochrome cursor: XOR bitmap is the colour image,
-                     * AND bit 1 means transparent. */
-                    int andBit = 0;
-                    if (maskBits != NULL)
-                        andBit = (maskBits[y * stride + x / 8] >> (7 - (x % 8))) & 1;
-                    d[3] = (BYTE)(andBit ? 0 : 255);
-                }
+                    d[3] = (BYTE)(andBit ? 0 : 255);  /* mono or mask fallback */
             }
         }
     }

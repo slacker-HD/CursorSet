@@ -5,6 +5,21 @@
 #include "palette.h"
 #include "util.h"
 
+/* XP has no DWM compositor: every layered-window update is software-blended
+ * on the CPU. Throttle the whole animation loop to ~20fps there instead of
+ * 60fps, which otherwise pins a core in VMware. Vista+ keeps 60fps. */
+static int s_tickMs = 16;
+
+static void InitTickRate(void)
+{
+    /* GetVersionEx is deprecated on modern SDKs but works on every Windows
+     * version and is the only CRT-free way to tell XP from Vista+. */
+#pragma warning(suppress : 4996)
+    DWORD ver = GetVersion();
+    if ((ver & 0xff) < 6)  /* major version in low byte */
+        s_tickMs = 50;
+}
+
 unsigned int Particles_Rand(void)
 {
     g_app.seed ^= g_app.seed << 13;
@@ -176,6 +191,7 @@ DWORD WINAPI ParticleThread(LPVOID unused)
     DWORD lastLeftPress = 0, lastDragTick = 0;
 
     (void)unused;
+    InitTickRate();
     g_app.seed = GetTickCount() | 1;
     g_app.lastMoveTick = GetTickCount();
     Particles_Reset();
@@ -298,7 +314,7 @@ DWORD WINAPI ParticleThread(LPVOID unused)
                     g_app.lastX = x;
                     g_app.lastY = y;
                     PostMessageW(g_app.hwndMain, WM_APP_TICK, 0, 0);
-                    Sleep(16);
+                    Sleep((DWORD)s_tickMs);
                     continue;
                 }
             }
@@ -354,21 +370,21 @@ DWORD WINAPI ParticleThread(LPVOID unused)
                 }
                 moveAccum = 0;
                 PostMessageW(g_app.hwndMain, WM_APP_TICK, 0, 0);
-                Sleep(16);
+                Sleep((DWORD)s_tickMs);
                 continue;
             }
             if (!g_app.cfg.particleOn)
             {
                 moveAccum = 0;
                 PostMessageW(g_app.hwndMain, WM_APP_TICK, 0, 0);
-                Sleep(16);
+                Sleep((DWORD)s_tickMs);
                 continue;
             }
             moveAccum += dx + dy;
             if (moveAccum < (g_app.cfg.idleFade ? 8 : 16))
             {
                 PostMessageW(g_app.hwndMain, WM_APP_TICK, 0, 0);
-                Sleep(16);
+                Sleep((DWORD)s_tickMs);
                 continue;
             }
             moveAccum = 0;
@@ -380,7 +396,7 @@ DWORD WINAPI ParticleThread(LPVOID unused)
             g_app.cursorIdle = FALSE;
         }
         PostMessageW(g_app.hwndMain, WM_APP_TICK, 0, 0);
-        Sleep(16);
+        Sleep((DWORD)s_tickMs);
     }
     return 0;
 }
