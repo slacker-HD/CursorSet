@@ -108,6 +108,7 @@ static const ScalarCfg g_boolCfg[] = {
     {L"Crosshair", FALSE, offsetof(Config, crosshair)},
     {L"Highlighter", FALSE, offsetof(Config, highlighter)},
     {L"ClickFx", TRUE, offsetof(Config, clickFx)},
+    {L"ClickText", TRUE, offsetof(Config, clickText)},
     {L"Spotlight", FALSE, offsetof(Config, spotlight)},
     {L"CtrlLocate", TRUE, offsetof(Config, locateCtrl)},
     {L"KeyViz", TRUE, offsetof(Config, keyViz)},

@@ -71,6 +71,7 @@
     X(CLICKFX_ON, L"启用点击效果", L"Enable click effects") \
     X(WHEEL_EFFECT, L"滚轮效果", L"Wheel effects") \
     X(CLICK_FX, L"点击效果", L"Click effects") \
+    X(CLICK_TEXT, L"显示按键文字", L"Show button text") \
     X(SPOTLIGHT_ON, L"启用聚光灯", L"Enable spotlight") \
     X(SPOTLIGHT, L"聚光灯模式", L"Spotlight mode") \
     X(HOMEPAGE, L"打开主页", L"Open homepage") \

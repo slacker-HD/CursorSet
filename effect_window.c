@@ -135,27 +135,51 @@ static BOOL EnsureWindow(EffectWin *win, int w, int h)
 
 static void Present(EffectWin *win, int x, int y)
 {
-    POINT ptSrc;
-    SIZE size;
-    BLENDFUNCTION bf;
-
     SetWindowPos(win->hwnd, HWND_TOPMOST, x, y, win->w, win->h,
                  SWP_NOACTIVATE | SWP_NOZORDER | SWP_SHOWWINDOW);
-    ZeroStruct(&bf, sizeof(bf));
-    bf.BlendOp = AC_SRC_OVER;
-    bf.SourceConstantAlpha = 255;
-    bf.AlphaFormat = AC_SRC_ALPHA;
-    ptSrc.x = 0;
-    ptSrc.y = 0;
-    size.cx = win->w;
-    size.cy = win->h;
-    UpdateLayeredWindow(win->hwnd, NULL, NULL, &size, win->hdc, &ptSrc,
-                        0, &bf, ULW_ALPHA);
+    PresentLayered(win->hwnd, win->hdc, win->w, win->h);
+}
+
+static void DrawCrosshairLine(EffectWin *win, BOOL vertical,
+                              int center, int total, int gap, int lead,
+                              int cr, int cg, int cb)
+{
+    int i, d;
+    if (!EnsureWindow(win, vertical ? 3 : total, vertical ? total : 3))
+        return;
+    Render_SetTarget(win->bits, win->w, win->h);
+    Render_Clear();
+    for (i = 0; i < total; i++)
+    {
+        d = i - center;
+        if (d < 0) d = -d;
+        if (d < gap) continue;
+        if (vertical)
+        {
+            BlendPixel(1, i, cr, cg, cb, 150);
+            BlendPixel(2, i, cr, cg, cb, 60);
+        }
+        else
+        {
+            BlendPixel(i, 1, cr, cg, cb, 150);
+            BlendPixel(i, 2, cr, cg, cb, 60);
+        }
+    }
+    for (i = -gap + lead; i <= gap - lead - 1; i++)
+    {
+        if (vertical)
+            BlendPixel(1, center + i, cr, cg, cb, 180);
+        else
+            BlendPixel(center + i, 1, cr, cg, cb, 180);
+    }
+    Present(win,
+            vertical ? g_app.cursorX - 1 : g_app.screenX,
+            vertical ? g_app.screenY : g_app.cursorY - 1);
 }
 
 static void UpdateCrosshair(void)
 {
-    int cx, cy, i, x, y, cr, cg, cb, gap, lead;
+    int cx, cy, cr, cg, cb, gap, lead;
     COLORREF color;
 
     if (!g_app.cfg.crosshair)
@@ -172,40 +196,8 @@ static void UpdateCrosshair(void)
     cy = g_app.cursorY - g_app.screenY;
     gap = EffectScale(16);
     lead = EffectScale(3);
-
-    if (EnsureWindow(&s_hLine, g_app.screenW, 3))
-    {
-        Render_SetTarget(s_hLine.bits, s_hLine.w, s_hLine.h);
-        Render_Clear();
-        for (x = 0; x < g_app.screenW; x++)
-        {
-            int dx = x - cx;
-            if (dx < 0) dx = -dx;
-            if (dx < gap) continue;
-            BlendPixel(x, 1, cr, cg, cb, 150);
-            BlendPixel(x, 2, cr, cg, cb, 60);
-        }
-        for (i = -gap + lead; i <= gap - lead - 1; i++)
-            BlendPixel(cx + i, 1, cr, cg, cb, 180);
-        Present(&s_hLine, g_app.screenX, g_app.cursorY - 1);
-    }
-
-    if (EnsureWindow(&s_vLine, 3, g_app.screenH))
-    {
-        Render_SetTarget(s_vLine.bits, s_vLine.w, s_vLine.h);
-        Render_Clear();
-        for (y = 0; y < g_app.screenH; y++)
-        {
-            int dy = y - cy;
-            if (dy < 0) dy = -dy;
-            if (dy < gap) continue;
-            BlendPixel(1, y, cr, cg, cb, 150);
-            BlendPixel(2, y, cr, cg, cb, 60);
-        }
-        for (i = -gap + lead; i <= gap - lead - 1; i++)
-            BlendPixel(1, cy + i, cr, cg, cb, 180);
-        Present(&s_vLine, g_app.cursorX - 1, g_app.screenY);
-    }
+    DrawCrosshairLine(&s_hLine, FALSE, cx, g_app.screenW, gap, lead, cr, cg, cb);
+    DrawCrosshairLine(&s_vLine, TRUE, cy, g_app.screenH, gap, lead, cr, cg, cb);
 }
 
 static void UpdateHighlighter(void)
@@ -293,22 +285,10 @@ static void UpdateNearEffects(void)
 
 static void PresentOverlay(void)
 {
-    BLENDFUNCTION bf;
-    POINT ptSrc;
-    SIZE size;
-
     if (g_app.hwndOverlay == NULL || g_app.hdcMem == NULL)
         return;
-    ZeroStruct(&bf, sizeof(bf));
-    bf.BlendOp = AC_SRC_OVER;
-    bf.SourceConstantAlpha = 255;
-    bf.AlphaFormat = AC_SRC_ALPHA;
-    ptSrc.x = 0;
-    ptSrc.y = 0;
-    size.cx = g_app.screenW;
-    size.cy = g_app.screenH;
-    UpdateLayeredWindow(g_app.hwndOverlay, NULL, NULL, &size, g_app.hdcMem,
-                        &ptSrc, 0, &bf, ULW_ALPHA);
+    PresentLayered(g_app.hwndOverlay, g_app.hdcMem,
+                   g_app.screenW, g_app.screenH);
 }
 
 static void BeginFullscreenRender(void)
@@ -377,20 +357,6 @@ static void UpdateFullscreenEffects(void)
     EndFullscreenRender();
     s_lastKeyStamp = keyOn ? stamp : 0;
     s_fullVisible = TRUE;
-}
-
-void EffectWindows_Reset(void)
-{
-    if (!s_classRegistered || g_app.bits == NULL)
-        return;
-    BeginFullscreenRender();
-    EndFullscreenRender();
-    s_fullVisible = FALSE;
-    s_spotWasOn = FALSE;
-    s_spotLastX = -1;
-    s_spotLastY = -1;
-    s_lastKeyStamp = 0;
-    s_fullLastTick = 0;
 }
 
 void EffectWindows_Update(void)

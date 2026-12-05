@@ -128,9 +128,6 @@ void ParticleWindows_Update(void)
         Particle *p = &g_app.particles[i];
         ParticleWin *win = &s_wins[i];
         int r, w, h, x, y;
-        POINT ptSrc;
-        SIZE size;
-        BLENDFUNCTION bf;
         Particle local;
 
         if (!p->alive)
@@ -157,16 +154,7 @@ void ParticleWindows_Update(void)
         local.y = g_app.screenY + r;
         Render_Particle(&local);
 
-        ZeroStruct(&bf, sizeof(bf));
-        bf.BlendOp = AC_SRC_OVER;
-        bf.SourceConstantAlpha = 255;
-        bf.AlphaFormat = AC_SRC_ALPHA;
-        ptSrc.x = 0;
-        ptSrc.y = 0;
-        size.cx = w;
-        size.cy = h;
-        UpdateLayeredWindow(win->hwnd, NULL, NULL, &size, win->hdc, &ptSrc,
-                            0, &bf, ULW_ALPHA);
+        PresentLayered(win->hwnd, win->hdc, w, h);
     }
 }
 

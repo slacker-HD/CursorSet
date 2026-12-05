@@ -80,6 +80,22 @@ void PutPixel(int x, int y, int r, int g, int b, int a)
 }
 
 
+void PresentLayered(HWND hwnd, HDC hdc, int w, int h)
+{
+    BLENDFUNCTION bf;
+    POINT ptSrc;
+    SIZE size;
+    ZeroStruct(&bf, sizeof(bf));
+    bf.BlendOp = AC_SRC_OVER;
+    bf.SourceConstantAlpha = 255;
+    bf.AlphaFormat = AC_SRC_ALPHA;
+    ptSrc.x = 0;
+    ptSrc.y = 0;
+    size.cx = w;
+    size.cy = h;
+    UpdateLayeredWindow(hwnd, NULL, NULL, &size, hdc, &ptSrc, 0, &bf, ULW_ALPHA);
+}
+
 void BlendPixel(int x, int y, int r, int g, int b, int a)
 {
     BYTE *dst;

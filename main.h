@@ -80,6 +80,7 @@ typedef struct
     BOOL crosshair;
     BOOL highlighter;
     BOOL clickFx;
+    BOOL clickText;
     BOOL spotlight;
     BOOL locateCtrl;
     BOOL keyViz;

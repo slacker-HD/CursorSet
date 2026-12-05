@@ -145,6 +145,15 @@ static const BYTE s_idleLangs[6] = {
     LANG_HIDE_SEC_10, LANG_HIDE_SEC_30, LANG_HIDE_SEC_60};
 static const int s_idleSecs[6] = {1, 3, 5, 10, 30, 60};
 
+static HMENU AppendGroup(HMENU parent, LPCWSTR label, BOOL separator)
+{
+    HMENU group = CreateMenu();
+    if (separator)
+        AppendMenuW(parent, MF_SEPARATOR, 0, NULL);
+    AppendMenuW(parent, MF_POPUP, (UINT_PTR)group, label);
+    return group;
+}
+
 void Tray_ShowMenu(void)
 {
     HMENU menu, group, sub;
@@ -161,20 +170,16 @@ void Tray_ShowMenu(void)
                 g_app.pickerActive ? UI(PICKER_STOP) : UI(PICKER_START));
     AppendToggleItems(menu, s_topTogglesB, 3);
 
-    AppendMenuW(menu, MF_SEPARATOR, 0, NULL);
-
     /* 自动点击：运行态不写 INI，菜单直接反映本次会话是否正在点击 */
-    group = CreateMenu();
+    group = AppendGroup(menu, UI(AUTO), TRUE);
     AppendMenuW(group, Checked(g_app.autoRunning), IDM_AUTOCLICK,
                 g_app.autoRunning ? UI(AUTO_STOP) : UI(AUTO_START));
     AppendMenuW(group, MF_SEPARATOR, 0, NULL);
     AppendMenuW(group, MF_STRING, IDM_AUTOSETTINGS, UI(AUTO_SETTINGS));
-    AppendMenuW(menu, MF_POPUP, (UINT_PTR)group, UI(AUTO));
 
-    AppendMenuW(menu, MF_SEPARATOR, 0, NULL);
 
     /* 粒子效果：开关在上，选项在下，与其他分组保持一致 */
-    group = CreateMenu();
+    group = AppendGroup(menu, UI(PARTICLE), TRUE);
     AppendToggleItems(group, s_particleToggles, 2);
     AppendMenuW(group, MF_SEPARATOR, 0, NULL);
     sub = CreateMenu();
@@ -189,25 +194,20 @@ void Tray_ShowMenu(void)
     AppendEnumMenu(group, LANG_SIZE, s_sizeIds, s_sizeLangs, 3, g_app.cfg.size);
     AppendEnumMenu(group, LANG_COUNT, s_countIds, s_countLangs, 3, g_app.cfg.count);
 
-    AppendMenuW(menu, MF_POPUP, (UINT_PTR)group, UI(PARTICLE));
-
-    AppendMenuW(menu, MF_SEPARATOR, 0, NULL);
-    group = CreateMenu();
+    group = AppendGroup(menu, UI(CROSSHAIR), TRUE);
     AppendMenuW(group, Checked(g_app.cfg.crosshair), IDM_CROSSHAIR, UI(CROSSHAIR_ON));
     AppendMenuW(group, MF_SEPARATOR, 0, NULL);
     AppendColorMenu(group, 0);
-    AppendMenuW(menu, MF_POPUP, (UINT_PTR)group, UI(CROSSHAIR));
 
-    AppendMenuW(menu, MF_SEPARATOR, 0, NULL);
-    group = CreateMenu();
+    group = AppendGroup(menu, UI(HIGHLIGHTER), TRUE);
     AppendMenuW(group, Checked(g_app.cfg.highlighter), IDM_HIGHLIGHTER, UI(HIGHLIGHTER_ON));
     AppendMenuW(group, MF_SEPARATOR, 0, NULL);
     AppendColorMenu(group, 1);
-    AppendMenuW(menu, MF_POPUP, (UINT_PTR)group, UI(HIGHLIGHTER));
 
-    AppendMenuW(menu, MF_SEPARATOR, 0, NULL);
-    group = CreateMenu();
+    group = AppendGroup(menu, UI(CLICK_FX), TRUE);
     AppendMenuW(group, Checked(g_app.cfg.clickFx), IDM_CLICK_FX, UI(CLICKFX_ON));
+    AppendMenuW(group, Checked(g_app.cfg.clickText), IDM_CLICK_TEXT,
+                UI(CLICK_TEXT));
     AppendMenuW(group, MF_SEPARATOR, 0, NULL);
     AppendColorMenu(group, 2);
     AppendColorMenu(group, 3);
@@ -223,16 +223,12 @@ void Tray_ShowMenu(void)
     AppendMenuW(group, MF_SEPARATOR, 0, NULL);
     AppendColorMenu(group, 8);
     AppendColorMenu(group, 9);
-    AppendMenuW(menu, MF_POPUP, (UINT_PTR)group, UI(CLICK_FX));
 
-    AppendMenuW(menu, MF_SEPARATOR, 0, NULL);
-    group = CreateMenu();
+    group = AppendGroup(menu, UI(SPOTLIGHT), TRUE);
     AppendMenuW(group, Checked(g_app.cfg.spotlight), IDM_SPOTLIGHT,
                 UI(SPOTLIGHT_ON));
-    AppendMenuW(menu, MF_POPUP, (UINT_PTR)group, UI(SPOTLIGHT));
 
-    AppendMenuW(menu, MF_SEPARATOR, 0, NULL);
-    group = CreateMenu();
+    group = AppendGroup(menu, UI(CURSOR_HIDE), TRUE);
     AppendMenuW(group, Checked(g_app.cfg.cursorHide), IDM_CURSOR_HIDE, UI(CURSOR_HIDE));
     AppendMenuW(group, MF_SEPARATOR, 0, NULL);
     AppendMenuW(group, Checked(g_app.cfg.hideOnKeyboard), IDM_HIDE_ON_KEYBOARD,
@@ -244,16 +240,14 @@ void Tray_ShowMenu(void)
         AppendMenuW(sub, Checked(g_app.cfg.hideIdleSec == s_idleSecs[i]),
                     s_idleIds[i], LangText(s_idleLangs[i]));
     AppendMenuW(group, MF_POPUP, (UINT_PTR)sub, UI(HIDE_IDLE));
-    AppendMenuW(menu, MF_POPUP, (UINT_PTR)group, UI(CURSOR_HIDE));
 
     AppendMenuW(menu, MF_SEPARATOR, 0, NULL);
 
     AppendMenuW(menu, MF_STRING, IDM_HOMEPAGE, UI(HOMEPAGE));
     AppendMenuW(menu, MF_STRING, IDM_ABOUT, UI(ABOUT));
-    group = CreateMenu();
+    group = AppendGroup(menu, UI(LANGUAGE), FALSE);
     AppendMenuW(group, Checked(g_app.cfg.lang == 0), IDM_LANG_ZH, UI(LANG_ZH));
     AppendMenuW(group, Checked(g_app.cfg.lang == 1), IDM_LANG_EN, UI(LANG_EN));
-    AppendMenuW(menu, MF_POPUP, (UINT_PTR)group, UI(LANGUAGE));
     AppendMenuW(menu, MF_STRING, IDM_EXIT, UI(EXIT));
 
     GetCursorPos(&pt);
@@ -288,7 +282,8 @@ void Tray_Command(WORD id)
         IDM_FADE_DISABLE, IDM_STOP, IDM_SHAKE_ZOOM, IDM_CTRL_LOCATE,
         IDM_KEY_VIZ, IDM_WINDOW_REVEAL, IDM_CURSOR_WRAP,
         IDM_CURSOR_HIDE, IDM_HIDE_ON_KEYBOARD, IDM_HIDE_ON_IDLE,
-        IDM_CROSSHAIR, IDM_HIGHLIGHTER, IDM_SPOTLIGHT, IDM_CLICK_FX};
+        IDM_CROSSHAIR, IDM_HIGHLIGHTER, IDM_SPOTLIGHT,
+        IDM_CLICK_FX, IDM_CLICK_TEXT};
     static const BYTE toggleOffsets[] = {
         offsetof(Config, idleFade), offsetof(Config, particleOn),
         offsetof(Config, shakeZoom), offsetof(Config, locateCtrl),
@@ -297,7 +292,8 @@ void Tray_Command(WORD id)
         offsetof(Config, cursorHide), offsetof(Config, hideOnKeyboard),
         offsetof(Config, hideOnIdle),
         offsetof(Config, crosshair), offsetof(Config, highlighter),
-        offsetof(Config, spotlight), offsetof(Config, clickFx)};
+        offsetof(Config, spotlight), offsetof(Config, clickFx),
+        offsetof(Config, clickText)};
     int i;
 
     for (i = 0; i < (int)(sizeof(toggleIds) / sizeof(toggleIds[0])); i++)
@@ -373,7 +369,6 @@ void Tray_Command(WORD id)
         Config_Save();
         return;
     }
-
     switch (id)
     {
     case IDM_SHAPE_ALL:
