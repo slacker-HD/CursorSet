@@ -38,7 +38,7 @@ void Render_PutRaw(int x, int y, int r, int g, int b, int a)
     dst[3] = (BYTE)a;
 }
 
-void Render_Clear(void)
+static void FillRaw(DWORD value)
 {
     /* 32bpp top-down DIB: every pixel is one aligned DWORD. */
     volatile DWORD *p = (volatile DWORD *)s_bits;
@@ -47,20 +47,20 @@ void Render_Clear(void)
         return;
     n = s_w * s_h;
     while (n-- > 0)
-        *p++ = 0;
+        *p++ = value;
+}
+
+void Render_Clear(void)
+{
+    FillRaw(0);
 }
 
 void Render_Fill(int r, int g, int b, int a)
 {
-    DWORD value;
-    volatile DWORD *p = (volatile DWORD *)s_bits;
-    int n;
-    if (p == NULL || s_w <= 0 || s_h <= 0 || a <= 0)
+    if (a <= 0)
         return;
-    value = ((DWORD)a << 24) | ((DWORD)r << 16) | ((DWORD)g << 8) | (DWORD)b;
-    n = s_w * s_h;
-    while (n-- > 0)
-        *p++ = value;
+    FillRaw(((DWORD)a << 24) | ((DWORD)r << 16) |
+            ((DWORD)g << 8) | (DWORD)b);
 }
 
 void PutPixel(int x, int y, int r, int g, int b, int a)

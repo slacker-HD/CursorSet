@@ -2,6 +2,7 @@
    DIB. Crosshair = two 3px strips, highlighter = one small window. */
 #include "main.h"
 #include "effect_window.h"
+#include "layer_window.h"
 #include "blend.h"
 #include "palette.h"
 #include "clickfx.h"
@@ -11,28 +12,14 @@
 #include "spotlight.h"
 #include "util.h"
 
-#define EW_CLASS      L"CursorSetEffect"
-#define EW_EX_STYLE   (WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_TOPMOST)
 #define HL_R          36
 #define FX_SIZE       152
 #define NEAR_W        360
 #define NEAR_H        260
 
-typedef struct
-{
-    HWND hwnd;
-    HDC hdc;
-    HBITMAP dib;
-    HGDIOBJ oldBmp;
-    BYTE *bits;
-    int w, h;
-    BOOL used;
-} EffectWin;
-
-static EffectWin s_hLine, s_vLine, s_highlight;
-static EffectWin s_clickFx[MAX_CLICK_FX];
-static EffectWin s_near;
-static BOOL s_classRegistered = FALSE;
+static LayerWin s_hLine, s_vLine, s_highlight;
+static LayerWin s_clickFx[MAX_CLICK_FX];
+static LayerWin s_near;
 static BOOL s_fullVisible = FALSE;
 static int s_spotLastX = -1, s_spotLastY = -1;
 static DWORD s_fullLastTick = 0;
@@ -42,113 +29,19 @@ static void PresentOverlay(void);
 static void BeginFullscreenRender(void);
 static void EndFullscreenRender(void);
 
-static LRESULT CALLBACK EffectWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
-{
-    switch (msg)
-    {
-    case WM_NCHITTEST:
-        return HTTRANSPARENT; /* let clicks pass through on XP too */
-    case WM_ERASEBKGND:
-        return 1; /* layered surface is redrawn wholly; avoid flash */
-    default:
-        break;
-    }
-    return DefWindowProcW(hwnd, msg, wp, lp);
-}
-
 void EffectWindows_Init(void)
 {
-    WNDCLASSW wc;
-    if (s_classRegistered)
-        return;
-    ZeroStruct(&wc, sizeof(wc));
-    wc.style = CS_HREDRAW | CS_VREDRAW;
-    wc.lpfnWndProc = EffectWndProc;
-    wc.hInstance = g_app.hInst;
-    wc.hCursor = LoadCursorW(NULL, IDC_ARROW);
-    wc.lpszClassName = EW_CLASS;
-    if (RegisterClassW(&wc))
-        s_classRegistered = TRUE;
+    Layer_RegisterClass();
 }
 
-static void DestroyOne(EffectWin *win)
-{
-    if (win->hwnd != NULL)
-    {
-        DestroyWindow(win->hwnd);
-        win->hwnd = NULL;
-    }
-    if (win->dib != NULL)
-    {
-        SelectObject(win->hdc, win->oldBmp);
-        DeleteObject(win->dib);
-        win->dib = NULL;
-    }
-    if (win->hdc != NULL)
-    {
-        DeleteDC(win->hdc);
-        win->hdc = NULL;
-    }
-    win->bits = NULL;
-    win->w = 0;
-    win->h = 0;
-    win->used = FALSE;
-}
-
-static BOOL EnsureWindow(EffectWin *win, int w, int h)
-{
-    BITMAPINFO bi;
-    if (win->used && win->w == w && win->h == h)
-        return TRUE;
-    DestroyOne(win);
-
-    win->hwnd = CreateWindowExW(EW_EX_STYLE, EW_CLASS, L"", WS_POPUP,
-                                0, 0, w, h, NULL, NULL, g_app.hInst, NULL);
-    if (win->hwnd == NULL)
-        return FALSE;
-    win->hdc = CreateCompatibleDC(NULL);
-    if (win->hdc == NULL)
-    {
-        DestroyOne(win);
-        return FALSE;
-    }
-    ZeroStruct(&bi, sizeof(bi));
-    bi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
-    bi.bmiHeader.biWidth = w;
-    bi.bmiHeader.biHeight = -h;
-    bi.bmiHeader.biPlanes = 1;
-    bi.bmiHeader.biBitCount = 32;
-    bi.bmiHeader.biCompression = BI_RGB;
-    win->dib = CreateDIBSection(win->hdc, &bi, DIB_RGB_COLORS,
-                                (void **)&win->bits, NULL, 0);
-    if (win->dib == NULL)
-    {
-        DestroyOne(win);
-        return FALSE;
-    }
-    win->oldBmp = SelectObject(win->hdc, win->dib);
-    win->w = w;
-    win->h = h;
-    win->used = TRUE;
-    return TRUE;
-}
-
-static void Present(EffectWin *win, int x, int y)
-{
-    SetWindowPos(win->hwnd, HWND_TOPMOST, x, y, win->w, win->h,
-                 SWP_NOACTIVATE | SWP_NOZORDER | SWP_SHOWWINDOW);
-    PresentLayered(win->hwnd, win->hdc, win->w, win->h);
-}
-
-static void DrawCrosshairLine(EffectWin *win, BOOL vertical,
+static void DrawCrosshairLine(LayerWin *win, BOOL vertical,
                               int center, int total, int gap, int lead,
                               int cr, int cg, int cb)
 {
     int i, d;
-    if (!EnsureWindow(win, vertical ? 3 : total, vertical ? total : 3))
+    if (!Layer_Ensure(win, vertical ? 3 : total, vertical ? total : 3))
         return;
-    Render_SetTarget(win->bits, win->w, win->h);
-    Render_Clear();
+    Layer_Begin(win);
     for (i = 0; i < total; i++)
     {
         d = i - center;
@@ -172,7 +65,7 @@ static void DrawCrosshairLine(EffectWin *win, BOOL vertical,
         else
             BlendPixel(center + i, 1, cr, cg, cb, 180);
     }
-    Present(win,
+    Layer_Present(win,
             vertical ? g_app.cursorX - 1 : g_app.screenX,
             vertical ? g_app.screenY : g_app.cursorY - 1);
 }
@@ -184,8 +77,8 @@ static void UpdateCrosshair(void)
 
     if (!g_app.cfg.crosshair)
     {
-        if (s_hLine.used) DestroyOne(&s_hLine);
-        if (s_vLine.used) DestroyOne(&s_vLine);
+        if (s_hLine.used) Layer_Destroy(&s_hLine);
+        if (s_vLine.used) Layer_Destroy(&s_vLine);
         return;
     }
     color = g_palette[g_app.cfg.crosshairColor];
@@ -207,20 +100,19 @@ static void UpdateHighlighter(void)
 
     if (!g_app.cfg.highlighter)
     {
-        if (s_highlight.used) DestroyOne(&s_highlight);
+        if (s_highlight.used) Layer_Destroy(&s_highlight);
         return;
     }
     r = EffectScale(HL_R);
     size = r * 2 + 5;
     rr = r * r;
-    if (!EnsureWindow(&s_highlight, size, size))
+    if (!Layer_Ensure(&s_highlight, size, size))
         return;
     color = g_palette[g_app.cfg.highlighterColor];
     cr = (int)GetRValue(color);
     cg = (int)GetGValue(color);
     cb = (int)GetBValue(color);
-    Render_SetTarget(s_highlight.bits, s_highlight.w, s_highlight.h);
-    Render_Clear();
+    Layer_Begin(&s_highlight);
     for (dy = -r; dy <= r; dy++)
     {
         for (dx = -r; dx <= r; dx++)
@@ -233,7 +125,7 @@ static void UpdateHighlighter(void)
             BlendPixel(r + 2 + dx, r + 2 + dy, cr, cg, cb, a);
         }
     }
-    Present(&s_highlight, g_app.cursorX - r - 2, g_app.cursorY - r - 2);
+    Layer_Present(&s_highlight, g_app.cursorX - r - 2, g_app.cursorY - r - 2);
 }
 
 static void UpdateClickFx(void)
@@ -242,20 +134,18 @@ static void UpdateClickFx(void)
     for (i = 0; i < MAX_CLICK_FX; i++)
     {
         ClickEffect *e = &g_app.clickFx[i];
-        EffectWin *win = &s_clickFx[i];
+        LayerWin *win = &s_clickFx[i];
         int half = FX_SIZE / 2;
         if (!e->alive)
         {
-            if (win->used) DestroyOne(win);
+            if (win->used) Layer_Destroy(win);
             continue;
         }
-        if (!EnsureWindow(win, FX_SIZE, FX_SIZE))
+        if (!Layer_Ensure(win, FX_SIZE, FX_SIZE))
             continue;
-        Render_SetTarget(win->bits, win->w, win->h);
-        Render_SetOffset(0, 0);
-        Render_Clear();
+        Layer_Begin(win);
         Render_ClickEffectOne(i, half, half);
-        Present(win, e->x - half, e->y - half);
+        Layer_Present(win, e->x - half, e->y - half);
     }
 }
 
@@ -265,22 +155,21 @@ static void UpdateNearEffects(void)
     int wx, wy;
     if (!active)
     {
-        if (s_near.used) DestroyOne(&s_near);
+        if (s_near.used) Layer_Destroy(&s_near);
         return;
     }
-    if (!EnsureWindow(&s_near, NEAR_W, NEAR_H))
+    if (!Layer_Ensure(&s_near, NEAR_W, NEAR_H))
         return;
     wx = g_app.cursorX - 120;
     wy = g_app.cursorY - 120;
-    Render_SetTarget(s_near.bits, s_near.w, s_near.h);
+    Layer_Begin(&s_near);
     /* Render helpers use virtual-screen-relative coordinates. */
     Render_SetOffset(wx - g_app.screenX, wy - g_app.screenY);
-    Render_Clear();
     Picker_UpdatePreview();
     Render_ColorPicker();
     Render_CursorZoom();
     Render_SetOffset(0, 0);
-    Present(&s_near, wx, wy);
+    Layer_Present(&s_near, wx, wy);
 }
 
 static void PresentOverlay(void)
@@ -361,7 +250,7 @@ static void UpdateFullscreenEffects(void)
 
 void EffectWindows_Update(void)
 {
-    if (!s_classRegistered || g_app.bits == NULL)
+    if (g_app.bits == NULL)
         return;
     UpdateCrosshair();
     UpdateHighlighter();
@@ -373,12 +262,12 @@ void EffectWindows_Update(void)
 void EffectWindows_Destroy(void)
 {
     int i;
-    if (s_hLine.used) DestroyOne(&s_hLine);
-    if (s_vLine.used) DestroyOne(&s_vLine);
-    if (s_highlight.used) DestroyOne(&s_highlight);
+    if (s_hLine.used) Layer_Destroy(&s_hLine);
+    if (s_vLine.used) Layer_Destroy(&s_vLine);
+    if (s_highlight.used) Layer_Destroy(&s_highlight);
     for (i = 0; i < MAX_CLICK_FX; i++)
-        if (s_clickFx[i].used) DestroyOne(&s_clickFx[i]);
-    if (s_near.used) DestroyOne(&s_near);
+        if (s_clickFx[i].used) Layer_Destroy(&s_clickFx[i]);
+    if (s_near.used) Layer_Destroy(&s_near);
     if (s_fullVisible && g_app.bits != NULL)
     {
         BeginFullscreenRender();

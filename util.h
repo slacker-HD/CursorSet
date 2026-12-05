@@ -10,5 +10,6 @@ void WcsGetDir(const WCHAR *path, WCHAR *out, int outLen);
 void ZeroStruct(void *p, int n);
 int  EffectDpiAtCursor(void);
 int  EffectScale(int value);
+HCURSOR CreateBlankCursor(void);
 
 #endif

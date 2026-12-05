@@ -57,32 +57,6 @@ void Render_CursorZoomReset(void)
     }
 }
 
-/* A 1x1 fully transparent monochrome cursor (AND=1, XOR=0). */
-static HCURSOR CreateBlankCursor(void)
-{
-    ICONINFO ii;
-    BYTE bits[8];
-    HCURSOR h;
-    bits[0] = 0xFF;
-    bits[1] = 0;
-    bits[2] = 0;
-    bits[3] = 0;
-    bits[4] = 0;
-    bits[5] = 0;
-    bits[6] = 0;
-    bits[7] = 0;
-    ZeroStruct(&ii, sizeof(ii));
-    ii.fIcon = FALSE;
-    ii.xHotspot = 0;
-    ii.yHotspot = 0;
-    ii.hbmMask = CreateBitmap(1, 2, 1, 1, bits);
-    if (ii.hbmMask == NULL)
-        return NULL;
-    h = CreateIconIndirect(&ii);
-    DeleteObject(ii.hbmMask);
-    return h;
-}
-
 /* Replace the active system cursor type with a transparent one. */
 static void HideSystemCursors(void)
 {

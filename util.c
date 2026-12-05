@@ -31,6 +31,24 @@ int EffectScale(int value)
     return (value * EffectDpiAtCursor() + 48) / 96;
 }
 
+HCURSOR CreateBlankCursor(void)
+{
+    ICONINFO ii;
+    BYTE bits[8];
+    HCURSOR h;
+    bits[0] = 0xFF;
+    bits[1] = bits[2] = bits[3] = 0;
+    bits[4] = bits[5] = bits[6] = bits[7] = 0;
+    ZeroStruct(&ii, sizeof(ii));
+    ii.fIcon = FALSE;
+    ii.hbmMask = CreateBitmap(1, 2, 1, 1, bits);
+    if (ii.hbmMask == NULL)
+        return NULL;
+    h = CreateIconIndirect(&ii);
+    DeleteObject(ii.hbmMask);
+    return h;
+}
+
 int WcsLen(const WCHAR *s)
 {
     int n = 0;

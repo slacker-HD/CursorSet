@@ -49,36 +49,26 @@ static void CursorHide_SaveCursors(void)
     s_saved = TRUE;
 }
 
+static void ApplySystemCursor(HCURSOR src, DWORD id)
+{
+    HCURSOR copy = (HCURSOR)CopyCursor(src);
+    if (copy != NULL)
+        SetSystemCursor(copy, id);
+}
+
 static void CursorHide_Hide(void)
 {
-    BYTE andBits[128];
-    BYTE xorBits[128];
-    volatile BYTE *pAnd, *pXor;
     int i;
 
     if (s_hidden)
         return;
     if (s_transparent == NULL)
-    {
-        pAnd = andBits;
-        pXor = xorBits;
-        for (i = 0; i < 128; i++)
-        {
-            pAnd[i] = 0xff;
-            pXor[i] = 0;
-        }
-        s_transparent = CreateCursor(g_app.hInst, 0, 0, 32, 32,
-                                     andBits, xorBits);
-    }
+        s_transparent = CreateBlankCursor();
     if (s_transparent == NULL)
         return;
     CursorHide_SaveCursors();
     for (i = 0; i < CH_CURSOR_COUNT; i++)
-    {
-        HCURSOR copy = (HCURSOR)CopyCursor(s_transparent);
-        if (copy != NULL)
-            SetSystemCursor(copy, s_cursorIds[i]);
-    }
+        ApplySystemCursor(s_transparent, s_cursorIds[i]);
     s_hidden = TRUE;
 }
 
@@ -89,12 +79,8 @@ static void CursorHide_Show(void)
         return;
     for (i = 0; i < CH_CURSOR_COUNT; i++)
     {
-        HCURSOR copy;
-        if (s_originals[i] == NULL)
-            continue;
-        copy = (HCURSOR)CopyCursor(s_originals[i]);
-        if (copy != NULL)
-            SetSystemCursor(copy, s_cursorIds[i]);
+        if (s_originals[i] != NULL)
+            ApplySystemCursor(s_originals[i], s_cursorIds[i]);
     }
     s_hidden = FALSE;
 }
