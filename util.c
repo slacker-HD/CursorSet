@@ -3,27 +3,47 @@
 
 typedef HRESULT (WINAPI *PFN_GetDpiForMonitor)(HMONITOR, int, UINT *, UINT *);
 
+static PFN_GetDpiForMonitor s_getDpi = (PFN_GetDpiForMonitor)-1;
+static HMONITOR s_dpiMon = (HMONITOR)-1;
+static int s_dpi = 96;
+static DWORD s_dpiTick = 0;
+
 int EffectDpiAtCursor(void)
 {
-    static PFN_GetDpiForMonitor pGetDpi = (PFN_GetDpiForMonitor)-1;
     POINT pt;
     HMONITOR mon;
     UINT dpiX = 96, dpiY = 96;
+    DWORD now;
 
-    if (pGetDpi == (PFN_GetDpiForMonitor)-1)
+    if (s_getDpi == (PFN_GetDpiForMonitor)-1)
     {
         HMODULE shcore = LoadLibraryW(L"shcore.dll");
-        pGetDpi = (shcore != NULL)
+        s_getDpi = (shcore != NULL)
             ? (PFN_GetDpiForMonitor)GetProcAddress(shcore, "GetDpiForMonitor")
             : NULL;
     }
-    if (pGetDpi == NULL)
-        return 96;
     GetCursorPos(&pt);
     mon = MonitorFromPoint(pt, MONITOR_DEFAULTTONEAREST);
-    if (mon == NULL || pGetDpi(mon, 0, &dpiX, &dpiY) != 0 || dpiX == 0)
+    if (mon == NULL)
         return 96;
-    return (int)dpiX;
+    now = GetTickCount();
+    if (mon == s_dpiMon && (DWORD)(now - s_dpiTick) < 2000)
+        return s_dpi;
+    if (s_getDpi != NULL &&
+        s_getDpi(mon, 0, &dpiX, &dpiY) == 0 && dpiX != 0)
+        s_dpi = (int)dpiX;
+    else
+        s_dpi = 96;
+    s_dpiMon = mon;
+    s_dpiTick = now;
+    return s_dpi;
+}
+
+void EffectDpi_Reset(void)
+{
+    s_dpiMon = (HMONITOR)-1;
+    s_dpi = 96;
+    s_dpiTick = 0;
 }
 
 int EffectScale(int value)

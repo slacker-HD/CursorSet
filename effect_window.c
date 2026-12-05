@@ -25,6 +25,12 @@ static int s_spotLastX = -1, s_spotLastY = -1;
 static DWORD s_fullLastTick = 0;
 static DWORD s_lastKeyStamp = 0;
 static BOOL s_spotWasOn = FALSE;
+static int s_crossX = -1, s_crossY = -1, s_crossW = -1, s_crossH = -1;
+static int s_crossScreenX = -1, s_crossScreenY = -1;
+static int s_crossGap = -1, s_crossLead = -1;
+static COLORREF s_crossColor = (COLORREF)-1;
+static int s_hlX = -1, s_hlY = -1, s_hlR = -1;
+static COLORREF s_hlColor = (COLORREF)-1;
 static void PresentOverlay(void);
 static void BeginFullscreenRender(void);
 static void EndFullscreenRender(void);
@@ -79,18 +85,34 @@ static void UpdateCrosshair(void)
     {
         if (s_hLine.used) Layer_Destroy(&s_hLine);
         if (s_vLine.used) Layer_Destroy(&s_vLine);
+        s_crossX = -1;
         return;
     }
     color = g_palette[g_app.cfg.crosshairColor];
-    cr = (int)GetRValue(color);
-    cg = (int)GetGValue(color);
-    cb = (int)GetBValue(color);
     cx = g_app.cursorX - g_app.screenX;
     cy = g_app.cursorY - g_app.screenY;
     gap = EffectScale(16);
     lead = EffectScale(3);
+    if (s_hLine.used && s_vLine.used &&
+        s_crossX == g_app.cursorX && s_crossY == g_app.cursorY &&
+        s_crossScreenX == g_app.screenX && s_crossScreenY == g_app.screenY &&
+        s_crossW == g_app.screenW && s_crossH == g_app.screenH &&
+        s_crossGap == gap && s_crossLead == lead && s_crossColor == color)
+        return;
+    cr = (int)GetRValue(color);
+    cg = (int)GetGValue(color);
+    cb = (int)GetBValue(color);
     DrawCrosshairLine(&s_hLine, FALSE, cx, g_app.screenW, gap, lead, cr, cg, cb);
     DrawCrosshairLine(&s_vLine, TRUE, cy, g_app.screenH, gap, lead, cr, cg, cb);
+    s_crossX = g_app.cursorX;
+    s_crossY = g_app.cursorY;
+    s_crossScreenX = g_app.screenX;
+    s_crossScreenY = g_app.screenY;
+    s_crossW = g_app.screenW;
+    s_crossH = g_app.screenH;
+    s_crossGap = gap;
+    s_crossLead = lead;
+    s_crossColor = color;
 }
 
 static void UpdateHighlighter(void)
@@ -101,14 +123,19 @@ static void UpdateHighlighter(void)
     if (!g_app.cfg.highlighter)
     {
         if (s_highlight.used) Layer_Destroy(&s_highlight);
+        s_hlX = -1;
         return;
     }
     r = EffectScale(HL_R);
+    color = g_palette[g_app.cfg.highlighterColor];
+    if (s_highlight.used &&
+        s_hlX == g_app.cursorX && s_hlY == g_app.cursorY &&
+        s_hlR == r && s_hlColor == color)
+        return;
     size = r * 2 + 5;
     rr = r * r;
     if (!Layer_Ensure(&s_highlight, size, size))
         return;
-    color = g_palette[g_app.cfg.highlighterColor];
     cr = (int)GetRValue(color);
     cg = (int)GetGValue(color);
     cb = (int)GetBValue(color);
@@ -126,6 +153,10 @@ static void UpdateHighlighter(void)
         }
     }
     Layer_Present(&s_highlight, g_app.cursorX - r - 2, g_app.cursorY - r - 2);
+    s_hlX = g_app.cursorX;
+    s_hlY = g_app.cursorY;
+    s_hlR = r;
+    s_hlColor = color;
 }
 
 static void UpdateClickFx(void)
@@ -268,6 +299,8 @@ void EffectWindows_Destroy(void)
     for (i = 0; i < MAX_CLICK_FX; i++)
         if (s_clickFx[i].used) Layer_Destroy(&s_clickFx[i]);
     if (s_near.used) Layer_Destroy(&s_near);
+    s_crossX = -1;
+    s_hlX = -1;
     if (s_fullVisible && g_app.bits != NULL)
     {
         BeginFullscreenRender();

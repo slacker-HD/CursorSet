@@ -387,8 +387,13 @@ static LRESULT CALLBACK MainWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
     switch (msg)
     {
     case WM_DISPLAYCHANGE:
+        EffectDpi_Reset();
         CursorWrap_UpdateMonitors();
         CursorWrap_ResetState();
+        return 0;
+
+    case WM_DPICHANGED:
+        EffectDpi_Reset();
         return 0;
 
     case WM_APP_TRAY:
