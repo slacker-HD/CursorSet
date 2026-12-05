@@ -2,6 +2,7 @@
  * Custom EntryPoint bypasses the CRT. Windows XP compatible.
  */
 #include "main.h"
+#include "autoclick_dialog.h"
 #include "config.h"
 #include "tray.h"
 #include "overlay.h"

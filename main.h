@@ -90,7 +90,7 @@ typedef struct
     BOOL breathGlow;
     BOOL speedLines;
     int speedColor;
-    int speedLen;
+    SpeedLenMode speedLen;
     BOOL crosshair;
     BOOL highlighter;
     BOOL clickFx;
@@ -186,9 +186,5 @@ extern App g_app;
 
 /* main.c */
 int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrev, LPSTR cmd, int show);
-void AutoClick_Toggle(void);
-void AutoClick_Stop(void);
-void AutoClick_ConfigChanged(void);
-void AutoClick_ShowOptions(void);
 
 #endif

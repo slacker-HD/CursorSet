@@ -422,7 +422,7 @@ void Tray_Command(WORD id)
     }
     if (id >= IDM_SPEED_LEN_BASE && id < IDM_SPEED_LEN_BASE + 3)
     {
-        g_app.cfg.speedLen = (int)(id - IDM_SPEED_LEN_BASE);
+        g_app.cfg.speedLen = (SpeedLenMode)(id - IDM_SPEED_LEN_BASE);
         Config_Save();
         return;
     }

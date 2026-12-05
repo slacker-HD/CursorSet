@@ -18,46 +18,53 @@
 #define NEAR_W        360
 #define NEAR_H        260
 #define TRAIL_MAX     16
-
-/* Trail sampling must track the animation tick rate: on XP the tick is
- * slowed to ~50ms, so sampling at a fixed 40ms makes old points expire too
- * early and the trail looks much shorter. Derived once at startup. */
-static int s_trailStepMs = 40;
-
-static void InitTrailStep(void)
-{
-#pragma warning(suppress : 4996)
-    DWORD ver = GetVersion();
-    s_trailStepMs = ((ver & 0xff) < 6) ? 50 : 40;
-}
-
-static LayerWin s_hLine, s_vLine, s_highlight, s_glow;
-static LayerWin s_clickFx[MAX_CLICK_FX];
-static LayerWin s_near;
-static BOOL s_fullVisible = FALSE;
-static int s_spotLastX = -1, s_spotLastY = -1;
-static DWORD s_fullLastTick = 0;
-static DWORD s_lastKeyStamp = 0;
-static BOOL s_spotWasOn = FALSE;
-static int s_crossX = -1, s_crossY = -1, s_crossW = -1, s_crossH = -1;
-static int s_crossScreenX = -1, s_crossScreenY = -1;
-static int s_crossGap = -1, s_crossLead = -1;
-static COLORREF s_crossColor = (COLORREF)-1;
-static int s_hlX = -1, s_hlY = -1, s_hlR = -1;
-static COLORREF s_hlColor = (COLORREF)-1;
+#define SPEED_SIZE    320
+#define SPEED_MID     (SPEED_SIZE / 2)
 
 typedef struct
 {
     int x, y;
     DWORD tick;
 } TrailPoint;
+
+/* --- Layered windows -------------------------------------------------- */
+static LayerWin s_hLine, s_vLine, s_highlight, s_glow;
+static LayerWin s_clickFx[MAX_CLICK_FX];
+static LayerWin s_near;
+static LayerWin s_trailWins[TRAIL_MAX];
+static LayerWin s_speedWin;
+
+/* --- Full-screen overlay state (spotlight + key viz) ------------------ */
+static BOOL s_fullVisible = FALSE;
+static BOOL s_spotWasOn = FALSE;
+static int s_spotLastX = -1, s_spotLastY = -1;
+static DWORD s_fullLastTick = 0;
+static DWORD s_lastKeyStamp = 0;
+
+/* --- Crosshair / highlighter / breath glow caches --------------------- */
+static int s_crossX = -1, s_crossY = -1, s_crossW = -1, s_crossH = -1;
+static int s_crossScreenX = -1, s_crossScreenY = -1;
+static int s_crossGap = -1, s_crossLead = -1;
+static COLORREF s_crossColor = (COLORREF)-1;
+static int s_hlX = -1, s_hlY = -1, s_hlR = -1;
+static COLORREF s_hlColor = (COLORREF)-1;
+static int s_glowX = -1, s_glowY = -1, s_glowR = -1;
+static COLORREF s_glowColor = (COLORREF)-1;
+
+/* --- Cursor trail state ---------------------------------------------- */
 static TrailPoint s_trail[TRAIL_MAX];
 static int s_trailCount = 0;
 static HCURSOR s_trailCursor = NULL;
 static BYTE *s_trailBits = NULL;
 static int s_trailW = 0, s_trailH = 0, s_trailHotX = 0, s_trailHotY = 0;
 static const int s_trailCounts[3] = {6, 10, 16};
+/* Trail sampling must track the animation tick rate: on XP the tick is
+ * slowed to ~50ms, so sampling at a fixed 40ms makes old points expire too
+ * early and the trail looks much shorter. Derived once at startup. */
+static int s_trailStepMs = 40;
 
+/* --- Forward declarations -------------------------------------------- */
+static void InitTrailStep(void);
 static void PresentOverlay(void);
 static void BeginFullscreenRender(void);
 static void EndFullscreenRender(void);
@@ -66,6 +73,13 @@ void EffectWindows_Init(void)
 {
     InitTrailStep();
     Layer_RegisterClass();
+}
+
+static void InitTrailStep(void)
+{
+#pragma warning(suppress : 4996)
+    DWORD ver = GetVersion();
+    s_trailStepMs = ((ver & 0xff) < 6) ? 50 : 40;
 }
 
 static void DrawCrosshairLine(LayerWin *win, BOOL vertical,
@@ -211,9 +225,6 @@ static void UpdateClickFx(void)
     }
 }
 
-static int s_glowX = -1, s_glowY = -1, s_glowR = -1;
-static COLORREF s_glowColor = (COLORREF)-1;
-
 static void UpdateBreathGlow(void)
 {
     int r, phase;
@@ -303,8 +314,11 @@ static void Trail_ReleaseCache(void)
 
 void EffectWindows_ResetTrail(void)
 {
+    int i;
     s_trailCount = 0;
     Trail_ReleaseCache();
+    for (i = 0; i < TRAIL_MAX; i++)
+        if (s_trailWins[i].used) Layer_Destroy(&s_trailWins[i]);
 }
 
 static void Trail_Poll(DWORD now)
@@ -338,20 +352,6 @@ static void Trail_Poll(DWORD now)
     s_trailCount++;
 }
 
-static BOOL Trail_Active(DWORD now)
-{
-    int i, life;
-    if (!g_app.cfg.cursorTrail || s_trailCount <= 0)
-        return FALSE;
-    life = s_trailCounts[g_app.cfg.cursorTrailLen] * s_trailStepMs;
-    for (i = 0; i < s_trailCount; i++)
-    {
-        if ((DWORD)(now - s_trail[i].tick) < (DWORD)life)
-            return TRUE;
-    }
-    return FALSE;
-}
-
 static BOOL Trail_UpdateBits(void)
 {
     HCURSOR hCursor = CursorHide_CurrentCursor();
@@ -370,21 +370,29 @@ static BOOL Trail_UpdateBits(void)
     return TRUE;
 }
 
+/* One small layered window per trail point instead of compositing the whole
+ * screen. XP only has to blend a handful of cursor-sized windows. */
 static void Trail_Render(DWORD now)
 {
     int i, px, py, life, alpha;
-    if (!Trail_Active(now) || !Trail_UpdateBits())
-        return;
     life = s_trailCounts[g_app.cfg.cursorTrailLen] * s_trailStepMs;
-    for (i = 0; i < s_trailCount; i++)
+
+    for (i = 0; i < TRAIL_MAX; i++)
     {
-        int age = (int)(now - s_trail[i].tick);
-        int dstX, dstY;
+        TrailPoint *pt = &s_trail[i];
+        LayerWin *win = &s_trailWins[i];
+        int age = i < s_trailCount ? (int)(now - pt->tick) : life;
         if (age < 0 || age >= life)
+        {
+            if (win->used) Layer_Destroy(win);
+            continue;
+        }
+        if (!Trail_UpdateBits())
+            return;
+        if (!Layer_Ensure(win, s_trailW, s_trailH))
             continue;
         alpha = (110 * (life - age)) / life;
-        dstX = s_trail[i].x - g_app.screenX - s_trailHotX;
-        dstY = s_trail[i].y - g_app.screenY - s_trailHotY;
+        Layer_Begin(win);
         for (py = 0; py < s_trailH; py++)
         {
             for (px = 0; px < s_trailW; px++)
@@ -392,27 +400,33 @@ static void Trail_Render(DWORD now)
                 BYTE *s = s_trailBits + (py * s_trailW + px) * 4;
                 int a = (s[3] * alpha) / 255;
                 if (a > 0)
-                    BlendPixel(dstX + px, dstY + py, s[2], s[1], s[0], a);
+                    BlendPixel(px, py, s[2], s[1], s[0], a);
             }
         }
+        Layer_Present(win, pt->x - s_trailHotX, pt->y - s_trailHotY);
     }
 }
 
-/* Speed streaks trail behind fast pointer motion on the full-screen overlay. */
+/* Speed streaks get their own small layered window centred on the pointer,
+ * instead of forcing a full-screen composite on every fast mouse move. */
 static void Render_SpeedLines(DWORD now)
 {
     int vx = g_app.velX, vy = g_app.velY;
-    int mag, len, i, k, cx, cy, stepX, stepY;
+    int mag, len, i, k, stepX, stepY;
     DWORD age;
-    if (!g_app.cfg.speedLines)
+    if (!g_app.cfg.speedLines || g_app.velTick == 0)
+    {
+        if (s_speedWin.used) Layer_Destroy(&s_speedWin);
         return;
+    }
     age = now - g_app.velTick;
-    if (age > 350)
-        return;
-    cx = g_app.cursorX - g_app.screenX;
-    cy = g_app.cursorY - g_app.screenY;
     mag = vx * vx + vy * vy;
-    if (mag < 25)
+    if (age > 350 || mag < 25)
+    {
+        if (s_speedWin.used) Layer_Destroy(&s_speedWin);
+        return;
+    }
+    if (!Layer_Ensure(&s_speedWin, SPEED_SIZE, SPEED_SIZE))
         return;
     /* Normalise by the larger component; cheap and overflow-safe. */
     {
@@ -433,9 +447,10 @@ static void Render_SpeedLines(DWORD now)
         len = mag / 4;
         if (len > cap)
             len = cap;
+        Layer_Begin(&s_speedWin);
         for (i = -1; i <= 1; i++)
         {
-            int px = cx - i * 7, py = cy + i * 7;
+            int px = SPEED_MID - i * 7, py = SPEED_MID + i * 7;
             for (k = 0; k < len; k += 2)
             {
                 int a = (210 * (len - k) * (350 - (int)age)) / (len * 350);
@@ -447,11 +462,14 @@ static void Render_SpeedLines(DWORD now)
                 BlendPixel(sx, sy + 1, cr, cg, cb, a);
             }
         }
+        Layer_Present(&s_speedWin,
+                      g_app.cursorX - SPEED_MID, g_app.cursorY - SPEED_MID);
     }
 }
 
 /* Spotlight and KeyViz share the one full-screen layered window. They must be
- * composed in a single pass, otherwise whichever draws last wipes the other. */
+ * composed in a single pass, otherwise whichever draws last wipes the other.
+ * The trail and speed lines now use their own small windows (see above). */
 static void UpdateFullscreenEffects(void)
 {
     BOOL spotOn = g_app.cfg.spotlight ||
@@ -459,12 +477,9 @@ static void UpdateFullscreenEffects(void)
     BOOL keyOn = KeyViz_IsActive();
     DWORD stamp = KeyViz_GetStamp();
     DWORD now = GetTickCount();
-    BOOL trailActive = Trail_Active(now);
-    BOOL speedActive = g_app.cfg.speedLines && g_app.velTick != 0 &&
-                       now - g_app.velTick < 350;
     BOOL dirty = FALSE;
 
-    if (!spotOn && !keyOn && !trailActive && !speedActive)
+    if (!spotOn && !keyOn)
     {
         if (s_fullVisible)
         {
@@ -480,8 +495,6 @@ static void UpdateFullscreenEffects(void)
     }
     if (!s_fullVisible || spotOn != s_spotWasOn)
         dirty = TRUE;
-    if (trailActive || speedActive)
-        dirty = TRUE;
     if (spotOn && (g_app.cursorX != s_spotLastX || g_app.cursorY != s_spotLastY))
         dirty = TRUE;
     if (keyOn && stamp != s_lastKeyStamp)
@@ -490,8 +503,7 @@ static void UpdateFullscreenEffects(void)
         dirty = TRUE;
     if (!dirty)
         return;
-    if (s_fullVisible &&
-        now - s_fullLastTick < ((trailActive || speedActive) ? (DWORD)16 : (DWORD)30))
+    if (s_fullVisible && now - s_fullLastTick < (DWORD)30)
         return;
 
     s_fullLastTick = now;
@@ -506,10 +518,6 @@ static void UpdateFullscreenEffects(void)
         Render_Spotlight();
     if (keyOn)
         Render_KeyViz();
-    if (trailActive)
-        Trail_Render(now);
-    if (speedActive)
-        Render_SpeedLines(now);
     EndFullscreenRender();
     s_lastKeyStamp = keyOn ? stamp : 0;
     s_fullVisible = TRUE;
@@ -517,15 +525,28 @@ static void UpdateFullscreenEffects(void)
 
 void EffectWindows_Update(void)
 {
+    DWORD now;
     if (g_app.bits == NULL)
         return;
-    Trail_Poll(GetTickCount());
+    now = GetTickCount();
+    Trail_Poll(now);
     UpdateCrosshair();
     UpdateHighlighter();
     UpdateBreathGlow();
     UpdateClickFx();
     UpdateNearEffects();
     UpdateFullscreenEffects();
+    /* Trail and speed lines use their own small windows, not the full-screen
+     * overlay, so they update independently of the composite above. */
+    if (g_app.cfg.cursorTrail)
+        Trail_Render(now);
+    else
+    {
+        int i;
+        for (i = 0; i < TRAIL_MAX; i++)
+            if (s_trailWins[i].used) Layer_Destroy(&s_trailWins[i]);
+    }
+    Render_SpeedLines(now);
 }
 
 void EffectWindows_Destroy(void)
@@ -537,6 +558,9 @@ void EffectWindows_Destroy(void)
     if (s_glow.used) Layer_Destroy(&s_glow);
     for (i = 0; i < MAX_CLICK_FX; i++)
         if (s_clickFx[i].used) Layer_Destroy(&s_clickFx[i]);
+    for (i = 0; i < TRAIL_MAX; i++)
+        if (s_trailWins[i].used) Layer_Destroy(&s_trailWins[i]);
+    if (s_speedWin.used) Layer_Destroy(&s_speedWin);
     if (s_near.used) Layer_Destroy(&s_near);
     s_crossX = -1;
     s_hlX = -1;

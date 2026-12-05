@@ -179,7 +179,7 @@ void Config_Load(void)
         g_app.cfg.autoHotkeyVk = VK_F7;
     g_app.cfg.hideIdleSec = ClampInt(L"HideIdleSec", 5, 1, 60);
     g_app.cfg.cursorTrailLen = ClampInt(L"CursorTrailLen", 1, 0, 2);
-    g_app.cfg.speedLen = ClampInt(L"SpeedLen", SPEED_NORMAL, 0, 2);
+    g_app.cfg.speedLen = (SpeedLenMode)ClampInt(L"SpeedLen", SPEED_NORMAL, 0, 2);
     g_app.cfg.fireworkColor = ClampInt(L"FireworkColor", -1, -1, PALETTE_COUNT - 1);
     /* 删除旧版本遗留的无用键 */
     WritePrivateProfileStringW(INI_SECTION, L"Trail", NULL, g_iniPath);
