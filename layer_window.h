@@ -11,6 +11,7 @@ typedef struct
     BYTE *bits;
     int w, h;
     BOOL used;
+    BOOL gdiFallback;
 } LayerWin;
 
 BOOL Layer_RegisterClass(void);

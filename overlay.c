@@ -4,6 +4,8 @@
 #include "particles.h"
 #include "particle_window.h"
 #include "effect_window.h"
+#include "ruler.h"
+#include "mark.h"
 #include "blend.h"
 #include "particle_render.h"
 #include "cursor_zoom.h"
@@ -16,8 +18,24 @@
 
 static BOOL g_classRegistered = FALSE;
 
+#define OVERLAY_EX_STYLE (WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE | \
+                          WS_EX_TOOLWINDOW | WS_EX_TOPMOST)
+#define OVERLAY_GDI_STYLE (WS_EX_TRANSPARENT | WS_EX_NOACTIVATE | \
+                           WS_EX_TOOLWINDOW | WS_EX_TOPMOST)
+
 static LRESULT CALLBACK OverlayProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 {
+    if (msg == WM_ERASEBKGND)
+        return 1;
+    if (msg == WM_PAINT && g_app.gdiFallback && g_app.hdcMem != NULL)
+    {
+        PAINTSTRUCT ps;
+        HDC hdc = BeginPaint(hwnd, &ps);
+        BitBlt(hdc, 0, 0, g_app.screenW, g_app.screenH,
+               g_app.hdcMem, 0, 0, SRCCOPY);
+        EndPaint(hwnd, &ps);
+        return 0;
+    }
     return DefWindowProcW(hwnd, msg, wp, lp);
 }
 
@@ -49,6 +67,8 @@ BOOL Overlay_Create(void)
         return FALSE;
     ParticleWindows_Init();
     EffectWindows_Init();
+    Ruler_Init();
+    Marks_Init();
 
     SystemParametersInfoW(0x0030, 0, &rc, 0);
     x = rc.left;
@@ -63,9 +83,11 @@ BOOL Overlay_Create(void)
     g_app.screenW = w;
     g_app.screenH = h;
 
-    g_app.hwndOverlay = CreateWindowExW(WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_TOPMOST, OVERLAY_CLASS, L"", WS_POPUP, x, y, w, h, NULL, NULL, g_app.hInst, NULL);
+    g_app.hwndOverlay = CreateWindowExW(OVERLAY_EX_STYLE, OVERLAY_CLASS, L"", WS_POPUP,
+                                        x, y, w, h, NULL, NULL, g_app.hInst, NULL);
     if (g_app.hwndOverlay == NULL)
         return FALSE;
+    g_app.gdiFallback = FALSE;
 
     g_app.hdcMem = CreateCompatibleDC(NULL);
     if (g_app.hdcMem == NULL)
@@ -87,15 +109,36 @@ BOOL Overlay_Create(void)
     return TRUE;
 }
 
+void Overlay_UseGdiFallback(void)
+{
+    HWND old = g_app.hwndOverlay;
+    g_app.hwndOverlay = CreateWindowExW(OVERLAY_GDI_STYLE, OVERLAY_CLASS, L"", WS_POPUP,
+                                        g_app.screenX, g_app.screenY,
+                                        g_app.screenW, g_app.screenH,
+                                        NULL, NULL, g_app.hInst, NULL);
+    if (g_app.hwndOverlay == NULL)
+    {
+        g_app.hwndOverlay = old;
+        return;
+    }
+    if (old != NULL)
+        DestroyWindow(old);
+    g_app.gdiFallback = TRUE;
+    ShowWindow(g_app.hwndOverlay, SW_SHOWNOACTIVATE);
+}
+
 void Overlay_Destroy(void)
 {
     ParticleWindows_Destroy();
     EffectWindows_Destroy();
+    Ruler_Destroy();
+    Marks_Destroy();
     Render_CursorZoomReset();
     if (g_app.hwndOverlay != NULL)
     {
         DestroyWindow(g_app.hwndOverlay);
         g_app.hwndOverlay = NULL;
+        g_app.gdiFallback = FALSE;
     }
     if (g_app.hdcMem != NULL)
     {

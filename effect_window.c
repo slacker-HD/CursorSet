@@ -2,6 +2,7 @@
    DIB. Crosshair = two 3px strips, highlighter = one small window. */
 #include "main.h"
 #include "effect_window.h"
+#include "overlay.h"
 #include "layer_window.h"
 #include "blend.h"
 #include "palette.h"
@@ -11,6 +12,8 @@
 #include "cursor_hide.h"
 #include "keyviz.h"
 #include "spotlight.h"
+#include "textlabel.h"
+#include "mark.h"
 #include "util.h"
 
 #define HL_R          36
@@ -51,6 +54,14 @@ static COLORREF s_hlColor = (COLORREF)-1;
 static int s_glowX = -1, s_glowY = -1, s_glowR = -1;
 static COLORREF s_glowColor = (COLORREF)-1;
 
+/* --- Text overlays: click timestamp + live coordinates --------------- */
+static TextLabel s_timeMark;
+static DWORD s_timeMarkUntil = 0;
+static BOOL s_timeMarkPending = FALSE;
+static int s_timeMarkX = 0, s_timeMarkY = 0;
+static int s_timeMarkSeq = 0;   /* click counter, resets on program start */
+static TextLabel s_coordLabel;
+
 /* --- Cursor trail state ---------------------------------------------- */
 static TrailPoint s_trail[TRAIL_MAX];
 static int s_trailCount = 0;
@@ -73,6 +84,8 @@ void EffectWindows_Init(void)
 {
     InitTrailStep();
     Layer_RegisterClass();
+    TextLabel_Init(&s_timeMark);
+    TextLabel_Init(&s_coordLabel);
 }
 
 static void InitTrailStep(void)
@@ -123,7 +136,8 @@ static void UpdateCrosshair(void)
     int cx, cy, cr, cg, cb, gap, lead;
     COLORREF color;
 
-    if (!g_app.cfg.crosshair)
+    if (!g_app.cfg.crosshair ||
+        (g_app.cfg.crosshairOnPress && !g_app.mouseDown))
     {
         if (s_hLine.used) Layer_Destroy(&s_hLine);
         if (s_vLine.used) Layer_Destroy(&s_vLine);
@@ -159,7 +173,8 @@ static void UpdateCrosshair(void)
 
 /* Radial-gradient disc used by both the highlighter and the breath glow.
  * The window is sized to the radius plus a 2px margin on each side. */
-static void DrawGlowDisc(LayerWin *win, int r, COLORREF color, int peakA)
+static void DrawGlowDisc(LayerWin *win, int r, COLORREF color, int peakA,
+                         int cx, int cy)
 {
     int dx, dy, rr = r * r, size = r * 2 + 5;
     int cr = (int)GetRValue(color);
@@ -178,12 +193,12 @@ static void DrawGlowDisc(LayerWin *win, int r, COLORREF color, int peakA)
                            peakA - (peakA * d2) / rr);
         }
     }
-    Layer_Present(win, g_app.cursorX - r - 2, g_app.cursorY - r - 2);
+    Layer_Present(win, cx - r - 2, cy - r - 2);
 }
 
 static void UpdateHighlighter(void)
 {
-    int r;
+    int r, fx, fy;
     COLORREF color;
     if (!g_app.cfg.highlighter)
     {
@@ -193,13 +208,15 @@ static void UpdateHighlighter(void)
     }
     r = EffectScale(HL_R);
     color = g_palette[g_app.cfg.highlighterColor];
+    fx = EffectFocusX();
+    fy = EffectFocusY();
     if (s_highlight.used &&
-        s_hlX == g_app.cursorX && s_hlY == g_app.cursorY &&
+        s_hlX == fx && s_hlY == fy &&
         s_hlR == r && s_hlColor == color)
         return;
-    DrawGlowDisc(&s_highlight, r, color, 70);
-    s_hlX = g_app.cursorX;
-    s_hlY = g_app.cursorY;
+    DrawGlowDisc(&s_highlight, r, color, 70, fx, fy);
+    s_hlX = fx;
+    s_hlY = fy;
     s_hlR = r;
     s_hlColor = color;
 }
@@ -247,7 +264,7 @@ static void UpdateBreathGlow(void)
     if (s_glow.used && s_glowX == g_app.cursorX && s_glowY == g_app.cursorY &&
         s_glowR == r && s_glowColor == color)
         return;
-    DrawGlowDisc(&s_glow, r, color, 110);
+    DrawGlowDisc(&s_glow, r, color, 110, g_app.cursorX, g_app.cursorY);
     s_glowX = g_app.cursorX;
     s_glowY = g_app.cursorY;
     s_glowR = r;
@@ -281,8 +298,14 @@ static void PresentOverlay(void)
 {
     if (g_app.hwndOverlay == NULL || g_app.hdcMem == NULL)
         return;
-    PresentLayered(g_app.hwndOverlay, g_app.hdcMem,
-                   g_app.screenW, g_app.screenH);
+    if (g_app.gdiFallback)
+    {
+        InvalidateRect(g_app.hwndOverlay, NULL, FALSE);
+        return;
+    }
+    if (!PresentLayered(g_app.hwndOverlay, g_app.hdcMem,
+                        g_app.screenW, g_app.screenH))
+        Overlay_UseGdiFallback();
 }
 
 static void BeginFullscreenRender(void)
@@ -467,19 +490,102 @@ static void Render_SpeedLines(DWORD now)
     }
 }
 
-/* Spotlight and KeyViz share the one full-screen layered window. They must be
- * composed in a single pass, otherwise whichever draws last wipes the other.
- * The trail and speed lines now use their own small windows (see above). */
+/* Called when the timestamp toggle is turned off: clear the visible label
+ * and restart the sequence so the next session begins at #1. */
+void EffectWindows_ResetTimeMark(void)
+{
+    s_timeMarkPending = FALSE;
+    s_timeMarkUntil = 0;
+    s_timeMarkSeq = 0;
+    TextLabel_Hide(&s_timeMark);
+}
+
+/* Called from the particle thread. Only hand the click coordinates to the
+ * UI thread: a layered window must be created and destroyed on one thread. */
+void EffectWindows_TimeMark(int x, int y)
+{
+    if (!g_app.cfg.timeMark)
+        return;
+    s_timeMarkX = x;
+    s_timeMarkY = y;
+    s_timeMarkPending = TRUE;
+}
+
+static void ShowPendingTimeMark(DWORD now)
+{
+    SYSTEMTIME st;
+    char buf[32];
+    int n;
+
+    s_timeMarkPending = FALSE;
+    s_timeMarkSeq++;
+    buf[0] = '#';
+    n = IntToDec(buf + 1, s_timeMarkSeq) + 1;
+    buf[n++] = ' ';
+    GetLocalTime(&st);
+    buf[n++] = (char)('0' + (st.wHour / 10) % 10);
+    buf[n++] = (char)('0' + st.wHour % 10);
+    buf[n++] = ':';
+    buf[n++] = (char)('0' + (st.wMinute / 10) % 10);
+    buf[n++] = (char)('0' + st.wMinute % 10);
+    buf[n++] = ':';
+    buf[n++] = (char)('0' + (st.wSecond / 10) % 10);
+    buf[n++] = (char)('0' + st.wSecond % 10);
+    buf[n++] = '.';
+    buf[n++] = (char)('0' + (st.wMilliseconds / 100) % 10);
+    buf[n] = 0;
+    TextLabel_Show(&s_timeMark, buf, s_timeMarkX + 12, s_timeMarkY + 12);
+    s_timeMarkUntil = now + 1400;
+}
+
+static void UpdateTextOverlays(void)
+{
+    DWORD now = GetTickCount();
+    char buf[32];
+    int x, y, n;
+
+    if (s_timeMarkUntil != 0 && now >= s_timeMarkUntil)
+    {
+        TextLabel_Hide(&s_timeMark);
+        s_timeMarkUntil = 0;
+    }
+    if (s_timeMarkPending)
+        ShowPendingTimeMark(now);
+    if (!g_app.cfg.coordDisplay)
+    {
+        TextLabel_Hide(&s_coordLabel);
+        return;
+    }
+    x = g_app.cursorX;
+    y = g_app.cursorY;
+    buf[0] = '(';
+    n = 1;
+    /* Coordinates can be negative on multi-monitor setups. */
+    if (x < 0) { buf[n++] = '-'; x = -x; }
+    n += IntToDec(buf + n, x);
+    buf[n++] = ',';
+    buf[n++] = ' ';
+    if (y < 0) { buf[n++] = '-'; y = -y; }
+    n += IntToDec(buf + n, y);
+    buf[n++] = ')';
+    buf[n] = 0;
+    TextLabel_Show(&s_coordLabel, buf, g_app.cursorX + 16, g_app.cursorY - 30);
+}
+
+/* Spotlight, KeyViz and screen annotations share the one full-screen layered
+ * window. They must be composed in a single pass, otherwise whichever draws
+ * last wipes the others. Trail and speed lines use their own small windows. */
 static void UpdateFullscreenEffects(void)
 {
     BOOL spotOn = g_app.cfg.spotlight ||
                   (g_app.locateUntil != 0 && GetTickCount() < g_app.locateUntil);
     BOOL keyOn = KeyViz_IsActive();
+    BOOL markOn = Marks_Visible();
     DWORD stamp = KeyViz_GetStamp();
     DWORD now = GetTickCount();
     BOOL dirty = FALSE;
 
-    if (!spotOn && !keyOn)
+    if (!spotOn && !keyOn && !markOn)
     {
         if (s_fullVisible)
         {
@@ -501,6 +607,8 @@ static void UpdateFullscreenEffects(void)
         dirty = TRUE;
     if (!keyOn && s_lastKeyStamp != 0)
         dirty = TRUE;
+    if (Marks_IsDirty())
+        dirty = TRUE;
     if (!dirty)
         return;
     if (s_fullVisible && now - s_fullLastTick < (DWORD)30)
@@ -518,6 +626,8 @@ static void UpdateFullscreenEffects(void)
         Render_Spotlight();
     if (keyOn)
         Render_KeyViz();
+    if (markOn)
+        Marks_Render();
     EndFullscreenRender();
     s_lastKeyStamp = keyOn ? stamp : 0;
     s_fullVisible = TRUE;
@@ -547,6 +657,7 @@ void EffectWindows_Update(void)
             if (s_trailWins[i].used) Layer_Destroy(&s_trailWins[i]);
     }
     Render_SpeedLines(now);
+    UpdateTextOverlays();
 }
 
 void EffectWindows_Destroy(void)
@@ -561,6 +672,8 @@ void EffectWindows_Destroy(void)
     for (i = 0; i < TRAIL_MAX; i++)
         if (s_trailWins[i].used) Layer_Destroy(&s_trailWins[i]);
     if (s_speedWin.used) Layer_Destroy(&s_speedWin);
+    TextLabel_Destroy(&s_timeMark);
+    TextLabel_Destroy(&s_coordLabel);
     if (s_near.used) Layer_Destroy(&s_near);
     s_crossX = -1;
     s_hlX = -1;

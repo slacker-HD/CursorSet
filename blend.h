@@ -8,5 +8,5 @@ void Render_Fill(int r, int g, int b, int a);
 void Render_PutRaw(int x, int y, int r, int g, int b, int a);
 void PutPixel(int x, int y, int r, int g, int b, int a);
 void BlendPixel(int x, int y, int r, int g, int b, int a);
-void PresentLayered(HWND hwnd, HDC hdc, int w, int h);
+BOOL PresentLayered(HWND hwnd, HDC hdc, int w, int h);
 #endif

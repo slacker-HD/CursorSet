@@ -3,7 +3,15 @@
 #include "particles.h"
 #include "clickfx.h"
 #include "palette.h"
+#include "effect_window.h"
 #include "util.h"
+
+/* Unit direction vectors x100, 16 steps around the circle (no CRT math). */
+static const int s_unitDirs16[16][2] = {
+    {100, 0}, {92, 38}, {71, 71}, {38, 92},
+    {0, 100}, {-38, 92}, {-71, 71}, {-92, 38},
+    {-100, 0}, {-92, -38}, {-71, -71}, {-38, -92},
+    {0, -100}, {38, -92}, {71, -71}, {92, -38}};
 
 /* XP has no DWM compositor: every layered-window update is software-blended
  * on the CPU. Throttle the whole animation loop to ~20fps there instead of
@@ -130,6 +138,39 @@ static void SpawnOne(int x, int y)
     p->alive = TRUE;
 }
 
+/* Gravity mode: spawn on a ring around the pointer instead of at the pointer.
+ * The update rule then pulls these particles inward (see Particles_Update).
+ * Reuses the same pool, shapes, colors and per-particle windows. */
+static void SpawnGravity(int x, int y)
+{
+    Particle *p = FindParticleSlot(ParticleLimit());
+    int angle = (int)(NextRand() % 16);
+    int radius = 110 + (int)(NextRand() % 140);
+    int px = x + s_unitDirs16[angle][0] * radius / 100;
+    int py = y + s_unitDirs16[angle][1] * radius / 100;
+    int scr = g_app.screenX, scrY = g_app.screenY;
+    int sw = g_app.screenW, sh = g_app.screenH;
+
+    if (px < scr + 4) px = scr + 4;
+    if (py < scrY + 4) py = scrY + 4;
+    if (px > scr + sw - 4) px = scr + sw - 4;
+    if (py > scrY + sh - 4) py = scrY + sh - 4;
+
+    ZeroStruct(p, sizeof(*p));
+    p->x = px;
+    p->y = py;
+    p->vx = 0;
+    p->vy = 0;
+    p->age = 0;
+    p->life = 2200 + (int)(NextRand() % 800);
+    p->size = PickSize();
+    p->shape = PickShape();
+    p->rgb = PickColor();
+    p->alpha = 220;
+    p->mode = PMODE_GRAVITY;
+    p->alive = TRUE;
+}
+
 /* Burst of radiating particles at a click point. Reuses the main particle pool
  * and its per-particle layered windows; the oldest particle is replaced when
  * the pool is full. */
@@ -138,12 +179,6 @@ void Fireworks_Burst(int x, int y)
     static const COLORREF colors[6] = {
         RGB(255, 64, 64), RGB(64, 200, 255), RGB(255, 224, 64),
         RGB(96, 255, 128), RGB(255, 128, 224), RGB(255, 255, 255)};
-    /* Unit direction vectors x100, 16 steps around the circle (no CRT math). */
-    static const int dirs[16][2] = {
-        {100, 0}, {92, 38}, {71, 71}, {38, 92},
-        {0, 100}, {-38, 92}, {-71, 71}, {-92, 38},
-        {-100, 0}, {-92, -38}, {-71, -71}, {-38, -92},
-        {0, -100}, {38, -92}, {71, -71}, {92, -38}};
     int i, n = 18, base;
     unsigned int r;
     base = (int)(Particles_Rand() % 6);
@@ -155,8 +190,8 @@ void Fireworks_Burst(int x, int y)
         /* Even 16-direction spokes so the burst looks round, with jitter. */
         angle = (i * 16) / n;
         speed = 5 + (int)(Particles_Rand() % 5);
-        p->vx = (dirs[angle][0] * speed) / 100;
-        p->vy = (dirs[angle][1] * speed) / 100;
+        p->vx = (s_unitDirs16[angle][0] * speed) / 100;
+        p->vy = (s_unitDirs16[angle][1] * speed) / 100;
         if (p->vx == 0 && p->vy == 0)
             p->vy = speed;
         p->x = x;
@@ -180,6 +215,7 @@ DWORD WINAPI ParticleThread(LPVOID unused)
     int first = 1;
     int moveAccum = 0;
     DWORD lastIdleSpawnTick = 0;
+    DWORD lastGravitySpawnTick = 0;
     DWORD shakeStart = 0;
     int shakeReversals = 0, shakeDist = 0;
     int lastDirX = 0;
@@ -243,14 +279,17 @@ DWORD WINAPI ParticleThread(LPVOID unused)
                 down[0] = (GetAsyncKeyState(VK_LBUTTON) & 0x8000) ? 1 : 0;
                 down[1] = (GetAsyncKeyState(VK_RBUTTON) & 0x8000) ? 1 : 0;
                 down[2] = (GetAsyncKeyState(VK_MBUTTON) & 0x8000) ? 1 : 0;
-                if ((g_app.cfg.clickFx || g_app.cfg.clickFirework) &&
-                    !g_app.autoRunning)
+                g_app.mouseDown = (down[0] || down[1] || down[2]) ? TRUE : FALSE;
+                if ((g_app.cfg.clickFx || g_app.cfg.clickFirework ||
+                     g_app.cfg.timeMark) && !g_app.autoRunning &&
+                    !g_app.markMode)
                 {
                     int btn;
                     for (btn = 0; btn < 3; btn++)
                     {
                         if (down[btn] && !prevBtn[btn])
                         {
+                            EffectWindows_TimeMark(x, y);
                             if (g_app.cfg.clickFx)
                                 ClickEffects_Add(x, y, btn);
                             if (g_app.cfg.clickFirework && btn == 0)
@@ -299,6 +338,15 @@ DWORD WINAPI ParticleThread(LPVOID unused)
             }
             if (!g_app.cursorIdle)
                 idleAnchored = FALSE;
+
+            /* Gravity mode streams particles in from a ring around the pointer
+             * on its own timer - independent of movement or idle state. */
+            if (g_app.cfg.particleOn && g_app.cfg.gravityOn &&
+                now - lastGravitySpawnTick >= 70)
+            {
+                SpawnGravity(x, y);
+                lastGravitySpawnTick = now;
+            }
 
             /* With idle fade disabled, small jitter around the resting point
              * must not wake the movement engine and emit stray particles. */
@@ -363,7 +411,7 @@ DWORD WINAPI ParticleThread(LPVOID unused)
                 /* Mouse idle: keep emitting bubbles at the cursor position,
                  * each one drifts and fades out. The tray item disables this. */
                 if (g_app.cfg.particleOn && g_app.cfg.idleFade &&
-                    now - lastIdleSpawnTick >= 120)
+                    !g_app.cfg.gravityOn && now - lastIdleSpawnTick >= 120)
                 {
                     SpawnOne(x, y);
                     lastIdleSpawnTick = now;
@@ -388,10 +436,13 @@ DWORD WINAPI ParticleThread(LPVOID unused)
                 continue;
             }
             moveAccum = 0;
-            count = (g_app.cfg.count == COUNT_HIGH) ? 4 : (g_app.cfg.count == COUNT_LOW) ? 2
-                                                                                         : 3;
-            for (i = 0; i < count; i++)
-                SpawnOne(x, y);
+            if (!g_app.cfg.gravityOn)
+            {
+                count = (g_app.cfg.count == COUNT_HIGH) ? 4 : (g_app.cfg.count == COUNT_LOW) ? 2
+                                                                                             : 3;
+                for (i = 0; i < count; i++)
+                    SpawnOne(x, y);
+            }
             g_app.lastMoveTick = now;
             g_app.cursorIdle = FALSE;
         }
@@ -410,14 +461,50 @@ void Particles_Update(int dt)
         if (!p->alive)
             continue;
         p->age += dt;
-        p->x += p->vx;
-        p->y += p->vy;
-        /* Firework particles (alpha 255) decelerate and gain slight gravity,
-         * so they arc out like a burst instead of flying in straight lines. */
-        if (p->alpha == 255)
+        if (p->mode == PMODE_GRAVITY)
         {
-            p->vx = (p->vx * 94) / 100;
-            p->vy = (p->vy * 94) / 100 + 1;
+            /* Pull toward the pointer with distance-scaled acceleration and
+             * damping; fade once absorbed. Pure integer math, no CRT. */
+            int dx = g_app.cursorX - p->x;
+            int dy = g_app.cursorY - p->y;
+            int dist = dx < 0 ? -dx : dx;
+            int ady = dy < 0 ? -dy : dy;
+            if (ady > dist)
+                dist = ady;
+            if (dist < 6)
+            {
+                p->alpha -= dt / 6;
+                if (p->alpha <= 0)
+                {
+                    ZeroStruct(p, sizeof(*p));
+                    continue;
+                }
+            }
+            else
+            {
+                p->vx += dx / 24;
+                p->vy += dy / 24;
+                p->vx = (p->vx * 96) / 100;
+                p->vy = (p->vy * 96) / 100;
+                if (p->vx > 12) p->vx = 12;
+                if (p->vx < -12) p->vx = -12;
+                if (p->vy > 12) p->vy = 12;
+                if (p->vy < -12) p->vy = -12;
+            }
+            p->x += p->vx;
+            p->y += p->vy;
+        }
+        else
+        {
+            p->x += p->vx;
+            p->y += p->vy;
+            /* Firework particles (alpha 255) decelerate and gain slight
+             * gravity, so they arc out like a burst, not straight lines. */
+            if (p->alpha == 255)
+            {
+                p->vx = (p->vx * 94) / 100;
+                p->vy = (p->vy * 94) / 100 + 1;
+            }
         }
         if (p->age >= p->life)
             ZeroStruct(p, sizeof(*p));

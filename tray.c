@@ -8,11 +8,14 @@
 #include "cursor_hide.h"
 #include "clickfx.h"
 #include "effect_window.h"
+#include "ruler.h"
+#include "mark.h"
 #include "color_picker.h"
 #include "window_reveal.h"
 #include "about.h"
 #include "config.h"
 #include "autoclick_dialog.h"
+#include "hotkey_dialog.h"
 #include "util.h"
 #include "lang.h"
 
@@ -54,14 +57,16 @@ static const int g_colorBases[] = {
     IDM_CROSS_COLOR_BASE, IDM_HIGH_COLOR_BASE, IDM_LEFT_COLOR_BASE,
     IDM_RIGHT_COLOR_BASE, IDM_MIDDLE_COLOR_BASE, IDM_WHEELUP_COLOR_BASE,
     IDM_WHEELDN_COLOR_BASE, IDM_DRAG_COLOR_BASE, IDM_DOUBLE_COLOR_BASE,
-    IDM_LONG_COLOR_BASE, IDM_GLOW_COLOR_BASE, IDM_SPEED_COLOR_BASE};
+    IDM_LONG_COLOR_BASE, IDM_GLOW_COLOR_BASE, IDM_SPEED_COLOR_BASE,
+    IDM_MARK_COLOR_BASE};
 static const int g_colorOffsets[] = {
     offsetof(Config, crosshairColor), offsetof(Config, highlighterColor),
     offsetof(Config, clickLeftColor), offsetof(Config, clickRightColor),
     offsetof(Config, clickMiddleColor), offsetof(Config, wheelUpColor),
     offsetof(Config, wheelDownColor), offsetof(Config, dragColor),
     offsetof(Config, doubleColor), offsetof(Config, longColor),
-    offsetof(Config, glowColor), offsetof(Config, speedColor)};
+    offsetof(Config, glowColor), offsetof(Config, speedColor),
+    offsetof(Config, markColor)};
 #define COLOR_TARGET_COUNT ((int)(sizeof(g_colorBases) / sizeof(g_colorBases[0])))
 
 static int *ColorSetting(int target)
@@ -93,10 +98,14 @@ static const MenuToggle s_topTogglesA[] = {
 static const MenuToggle s_topTogglesB[] = {
     {IDM_KEY_VIZ, offsetof(Config, keyViz), LANG_KEY_VIZ},
     {IDM_WINDOW_REVEAL, offsetof(Config, windowReveal), LANG_WINDOW_REVEAL},
-    {IDM_CURSOR_WRAP, offsetof(Config, cursorWrap), LANG_CURSOR_WRAP}};
+    {IDM_CURSOR_WRAP, offsetof(Config, cursorWrap), LANG_CURSOR_WRAP},
+    {IDM_TIME_MARK, offsetof(Config, timeMark), LANG_TIME_MARK},
+    {IDM_COORD_DISPLAY, offsetof(Config, coordDisplay), LANG_COORD_DISPLAY},
+    {IDM_RULER, offsetof(Config, screenRuler), LANG_RULER}};
 static const MenuToggle s_particleToggles[] = {
     {IDM_STOP, offsetof(Config, particleOn), LANG_PARTICLES_ON},
-    {IDM_FADE_DISABLE, offsetof(Config, idleFade), LANG_IDLE_PARTICLES}};
+    {IDM_FADE_DISABLE, offsetof(Config, idleFade), LANG_IDLE_PARTICLES},
+    {IDM_GRAVITY, offsetof(Config, gravityOn), LANG_GRAVITY}};
 
 static void AppendToggleItems(HMENU menu, const MenuToggle *items, int count)
 {
@@ -151,6 +160,14 @@ static const WORD s_trailLenIds[3] = {
     IDM_TRAIL_LEN_BASE, IDM_TRAIL_LEN_BASE + 1, IDM_TRAIL_LEN_BASE + 2};
 static const WORD s_speedLenIds[3] = {
     IDM_SPEED_LEN_BASE, IDM_SPEED_LEN_BASE + 1, IDM_SPEED_LEN_BASE + 2};
+static const WORD s_markToolIds[3] = {
+    IDM_MARK_TOOL_BASE, IDM_MARK_TOOL_BASE + 1, IDM_MARK_TOOL_BASE + 2};
+static const BYTE s_markToolLangs[3] = {
+    LANG_MARK_LINE, LANG_MARK_RECT, LANG_MARK_ARROW};
+static const WORD s_markWidthIds[3] = {
+    IDM_MARK_WIDTH_BASE, IDM_MARK_WIDTH_BASE + 1, IDM_MARK_WIDTH_BASE + 2};
+static const BYTE s_markWidthLangs[3] = {
+    LANG_MARK_W1, LANG_MARK_W3, LANG_MARK_W5};
 static const BYTE s_trailLenLangs[3] = {
     LANG_TRAIL_SHORT, LANG_TRAIL_MEDIUM, LANG_TRAIL_LONG};
 
@@ -173,11 +190,14 @@ void Tray_ShowMenu(void)
     if (menu == NULL)
         return;
 
+    /* The menu takes over mouse input; drop any half-finished stroke. */
+    Marks_Cancel();
+
     /* 常用手势放最上面 */
     AppendToggleItems(menu, s_topTogglesA, 2);
     AppendMenuW(menu, Checked(g_app.pickerActive), IDM_COLOR_PICKER,
                 g_app.pickerActive ? UI(PICKER_STOP) : UI(PICKER_START));
-    AppendToggleItems(menu, s_topTogglesB, 3);
+    AppendToggleItems(menu, s_topTogglesB, 6);
 
     /* 自动点击：运行态不写 INI，菜单直接反映本次会话是否正在点击 */
     group = AppendGroup(menu, UI(AUTO), TRUE);
@@ -189,7 +209,7 @@ void Tray_ShowMenu(void)
 
     /* 粒子效果：开关在上，选项在下，与其他分组保持一致 */
     group = AppendGroup(menu, UI(PARTICLE), TRUE);
-    AppendToggleItems(group, s_particleToggles, 2);
+    AppendToggleItems(group, s_particleToggles, 3);
     AppendMenuW(group, MF_SEPARATOR, 0, NULL);
     sub = CreateMenu();
     for (i = 0; i < 6; i++)
@@ -221,6 +241,8 @@ void Tray_ShowMenu(void)
 
     group = AppendGroup(menu, UI(CROSSHAIR), TRUE);
     AppendMenuW(group, Checked(g_app.cfg.crosshair), IDM_CROSSHAIR, UI(CROSSHAIR_ON));
+    AppendMenuW(group, Checked(g_app.cfg.crosshairOnPress), IDM_CROSSHAIR_PRESS,
+                UI(CROSSHAIR_PRESS));
     AppendMenuW(group, MF_SEPARATOR, 0, NULL);
     AppendColorMenu(group, 0);
 
@@ -244,8 +266,7 @@ void Tray_ShowMenu(void)
 
     group = AppendGroup(menu, UI(CLICK_FX), TRUE);
     AppendMenuW(group, Checked(g_app.cfg.clickFx), IDM_CLICK_FX, UI(CLICKFX_ON));
-    AppendMenuW(group, Checked(g_app.cfg.clickText), IDM_CLICK_TEXT,
-                UI(CLICK_TEXT));
+    AppendMenuW(group, Checked(g_app.cfg.clickText), IDM_CLICK_TEXT, UI(CLICK_TEXT));
     AppendMenuW(group, MF_SEPARATOR, 0, NULL);
     AppendColorMenu(group, 2);
     AppendColorMenu(group, 3);
@@ -265,6 +286,7 @@ void Tray_ShowMenu(void)
     group = AppendGroup(menu, UI(SPOTLIGHT), TRUE);
     AppendMenuW(group, Checked(g_app.cfg.spotlight), IDM_SPOTLIGHT,
                 UI(SPOTLIGHT_ON));
+    AppendMenuW(group, Checked(g_app.lockFollow), IDM_LOCK_FOLLOW, UI(LOCK_FOLLOW));
 
     group = AppendGroup(menu, UI(CURSOR_HIDE), TRUE);
     AppendMenuW(group, Checked(g_app.cfg.cursorHide), IDM_CURSOR_HIDE, UI(CURSOR_HIDE));
@@ -279,9 +301,23 @@ void Tray_ShowMenu(void)
                     s_idleIds[i], LangText(s_idleLangs[i]));
     AppendMenuW(group, MF_POPUP, (UINT_PTR)sub, UI(HIDE_IDLE));
 
+    group = AppendGroup(menu, UI(MARK_GROUP), TRUE);
+    AppendMenuW(group, Checked(g_app.markMode), IDM_MARK_MODE,
+                g_app.markMode ? UI(MARK_ON) : UI(MARK_MODE));
+    AppendMenuW(group, MF_STRING, IDM_MARK_UNDO, UI(MARK_UNDO));
+    AppendMenuW(group, MF_STRING, IDM_MARK_CLEAR, UI(MARK_CLEAR));
+    AppendMenuW(group, MF_SEPARATOR, 0, NULL);
+    AppendEnumMenu(group, LANG_MARK_TOOL, s_markToolIds, s_markToolLangs, 3,
+                   g_app.cfg.markTool);
+    AppendEnumMenu(group, LANG_MARK_WIDTH, s_markWidthIds, s_markWidthLangs, 3,
+                   g_app.cfg.markWidth);
+    AppendColorMenu(group, COLOR_TARGET_COUNT - 1);
+    AppendMenuW(group, Checked(g_app.cfg.markFade), IDM_MARK_FADE, UI(MARK_FADE));
+
     AppendMenuW(menu, MF_SEPARATOR, 0, NULL);
 
     AppendMenuW(menu, MF_STRING, IDM_HOMEPAGE, UI(HOMEPAGE));
+    AppendMenuW(menu, MF_STRING, IDM_HOTKEYS, UI(HOTKEYS));
     AppendMenuW(menu, MF_STRING, IDM_ABOUT, UI(ABOUT));
     group = AppendGroup(menu, UI(LANGUAGE), FALSE);
     AppendMenuW(group, Checked(g_app.cfg.lang == 0), IDM_LANG_ZH, UI(LANG_ZH));
@@ -321,9 +357,10 @@ void Tray_Command(WORD id)
         IDM_CTRL_LOCATE,
         IDM_KEY_VIZ, IDM_WINDOW_REVEAL, IDM_CURSOR_WRAP,
         IDM_CURSOR_HIDE, IDM_HIDE_ON_KEYBOARD, IDM_HIDE_ON_IDLE,
-        IDM_CROSSHAIR, IDM_HIGHLIGHTER, IDM_SPOTLIGHT,
+        IDM_CROSSHAIR, IDM_CROSSHAIR_PRESS, IDM_HIGHLIGHTER, IDM_SPOTLIGHT,
         IDM_CLICK_FX, IDM_CLICK_FIREWORK, IDM_CLICK_TEXT,
-        IDM_BREATH_GLOW, IDM_SPEED_LINES};
+        IDM_TIME_MARK, IDM_COORD_DISPLAY, IDM_RULER,
+        IDM_BREATH_GLOW, IDM_SPEED_LINES, IDM_GRAVITY, IDM_MARK_FADE};
     static const BYTE toggleOffsets[] = {
         offsetof(Config, idleFade), offsetof(Config, particleOn),
         offsetof(Config, shakeZoom), offsetof(Config, cursorTrail),
@@ -332,11 +369,14 @@ void Tray_Command(WORD id)
         offsetof(Config, cursorWrap),
         offsetof(Config, cursorHide), offsetof(Config, hideOnKeyboard),
         offsetof(Config, hideOnIdle),
-        offsetof(Config, crosshair), offsetof(Config, highlighter),
-        offsetof(Config, spotlight), offsetof(Config, clickFx),
+        offsetof(Config, crosshair), offsetof(Config, crosshairOnPress),
+        offsetof(Config, highlighter), offsetof(Config, spotlight),
+        offsetof(Config, clickFx),
         offsetof(Config, clickFirework),
-        offsetof(Config, clickText), offsetof(Config, breathGlow),
-        offsetof(Config, speedLines)};
+        offsetof(Config, clickText), offsetof(Config, timeMark),
+        offsetof(Config, coordDisplay), offsetof(Config, screenRuler),
+        offsetof(Config, breathGlow), offsetof(Config, speedLines),
+        offsetof(Config, gravityOn), offsetof(Config, markFade)};
     int i;
 
     for (i = 0; i < (int)(sizeof(toggleIds) / sizeof(toggleIds[0])); i++)
@@ -352,8 +392,21 @@ void Tray_Command(WORD id)
                 Render_CursorZoomReset();
             else if (id == IDM_CURSOR_TRAIL && !*flag)
                 EffectWindows_ResetTrail();
+            else if (id == IDM_TIME_MARK && !*flag)
+                EffectWindows_ResetTimeMark();
+            else if (id == IDM_GRAVITY)
+                Particles_Reset();
             else if (id == IDM_CLICK_FX && !*flag)
                 ClickEffects_Reset();
+            else if (id == IDM_RULER)
+            {
+                if (!*flag)
+                    Ruler_Stop();
+                Status_HotkeyBalloon(*flag ? UI(RULER_ON) : UI(RULER_OFF),
+                                     g_app.cfg.rulerHotkeyMod,
+                                     g_app.cfg.rulerHotkeyVk,
+                                     *flag ? UI(HINT_RULER_OFF) : UI(HINT_RULER_ON));
+            }
             else if (id == IDM_CURSOR_WRAP)
             {
                 CursorWrap_ResetState();
@@ -426,6 +479,18 @@ void Tray_Command(WORD id)
         Config_Save();
         return;
     }
+    if (id >= IDM_MARK_TOOL_BASE && id < IDM_MARK_TOOL_BASE + 3)
+    {
+        g_app.cfg.markTool = (int)(id - IDM_MARK_TOOL_BASE);
+        Config_Save();
+        return;
+    }
+    if (id >= IDM_MARK_WIDTH_BASE && id < IDM_MARK_WIDTH_BASE + 3)
+    {
+        g_app.cfg.markWidth = (int)(id - IDM_MARK_WIDTH_BASE);
+        Config_Save();
+        return;
+    }
     if (id == IDM_FIREWORK_MULTI ||
         (id >= IDM_FIREWORK_COLOR_BASE && id < IDM_FIREWORK_COLOR_BASE + PALETTE_COUNT))
     {
@@ -448,8 +513,23 @@ void Tray_Command(WORD id)
     case IDM_AUTOCLICK:
         AutoClick_Toggle();
         return; /* running state is session-only, do not write INI */
+    case IDM_LOCK_FOLLOW:
+        LockFollow_Toggle();
+        return; /* session-only lock point */
+    case IDM_MARK_MODE:
+        Marks_Toggle();
+        return; /* session-only annotation mode */
+    case IDM_MARK_UNDO:
+        Marks_Undo();
+        return;
+    case IDM_MARK_CLEAR:
+        Marks_Clear();
+        return;
     case IDM_AUTOSETTINGS:
         AutoClick_ShowOptions();
+        return;
+    case IDM_HOTKEYS:
+        Hotkeys_ShowOptions();
         return;
     case IDM_LANG_ZH:
         g_app.cfg.lang = 0;

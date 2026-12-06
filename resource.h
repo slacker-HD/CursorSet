@@ -3,7 +3,7 @@
 
 #define IDI_TRAY_ON 1
 
-#define APP_VERSION L"0.0.1"
+#define APP_VERSION L"0.0.3"
 
 /* Tray menu command ids */
 #define IDM_SHAPE_BUBBLE 41001
@@ -62,6 +62,20 @@
 #define IDM_SPEED_COLOR_BASE  45188
 #define IDM_FIREWORK_COLOR_BASE 45196
 #define IDM_FIREWORK_MULTI    45204
+#define IDM_CROSSHAIR_PRESS  45208
+#define IDM_TIME_MARK        45209
+#define IDM_COORD_DISPLAY    45210
+#define IDM_LOCK_FOLLOW      45211
+#define IDM_RULER            45212
+#define IDM_HOTKEYS          45213
+#define IDM_GRAVITY          45214
+#define IDM_MARK_MODE        45215
+#define IDM_MARK_UNDO        45216
+#define IDM_MARK_CLEAR       45217
+#define IDM_MARK_TOOL_BASE   45220
+#define IDM_MARK_WIDTH_BASE  45230
+#define IDM_MARK_COLOR_BASE  45240
+#define IDM_MARK_FADE        45250
 #define IDM_SPEED_LEN_BASE    45320
 
 #define IDM_CURSOR_WRAP 45015

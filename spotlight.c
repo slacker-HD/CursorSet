@@ -17,8 +17,8 @@ void Render_Spotlight(void)
     if (!g_app.cfg.spotlight &&
         (g_app.locateUntil == 0 || GetTickCount() >= g_app.locateUntil))
         return;
-    cx = g_app.cursorX - g_app.screenX;
-    cy = g_app.cursorY - g_app.screenY;
+    cx = EffectFocusX() - g_app.screenX;
+    cy = EffectFocusY() - g_app.screenY;
 
     Render_Fill(0, 0, 0, 190);
 

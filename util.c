@@ -8,7 +8,7 @@ static HMONITOR s_dpiMon = (HMONITOR)-1;
 static int s_dpi = 96;
 static DWORD s_dpiTick = 0;
 
-int EffectDpiAtCursor(void)
+static int EffectDpiAtCursor(void)
 {
     POINT pt;
     HMONITOR mon;
@@ -130,4 +130,76 @@ void IntToW(int v, WCHAR *out)
     while (n > 0)
         *out++ = tmp[--n];
     *out = 0;
+}
+
+/* char version for ASCII overlays; returns digits written. */
+int IntToDec(char *out, int v)
+{
+    char tmp[16];
+    int n = 0, k = 0;
+    if (v == 0)
+        tmp[n++] = '0';
+    while (v > 0)
+    {
+        tmp[n++] = (char)('0' + (v % 10));
+        v /= 10;
+    }
+    while (n > 0)
+        out[k++] = tmp[--n];
+    return k;
+}
+
+/* Format a hotkey combination as text, e.g. "Ctrl+Shift+F8".
+ * Shared by the hotkey dialog and the status balloons so the hint always
+ * matches the configured key. vk==0 renders as "--" (cleared). */
+void FormatHotkey(WCHAR out[64], int mod, int vk)
+{
+    WCHAR key[32];
+    UINT scan;
+    out[0] = 0;
+    if (vk == 0)
+    {
+        WcsCpy(out, L"--");
+        return;
+    }
+    if (mod & 1)
+        WcsCat(out, L"Ctrl+");
+    if (mod & 2)
+        WcsCat(out, L"Shift+");
+    if (mod & 4)
+        WcsCat(out, L"Alt+");
+    scan = (MapVirtualKeyW((UINT)vk, 0) & 0xffu) << 16;
+    if (scan == 0 || !GetKeyNameTextW((LONG)scan, key, 32))
+        WcsCpy(key, L"?");
+    WcsCat(out, key);
+}
+
+int IntAbs(int v)
+{
+    return v < 0 ? -v : v;
+}
+
+/* Dialogs all build their child controls with the same font/setup. */
+HWND MakeControl(HWND parent, DWORD exStyle, const WCHAR *cls,
+                 const WCHAR *text, DWORD style,
+                 int x, int y, int w, int h, int id)
+{
+    HWND ctrl = CreateWindowExW(exStyle, cls, text, WS_CHILD | WS_VISIBLE | style,
+                                x, y, w, h, parent, (HMENU)(UINT_PTR)id,
+                                g_app.hInst, NULL);
+    if (ctrl != NULL)
+        SendMessageW(ctrl, WM_SETFONT,
+                     (WPARAM)GetStockObject(DEFAULT_GUI_FONT), TRUE);
+    return ctrl;
+}
+
+/* Effects that can be pinned use these instead of the live cursor. */
+int EffectFocusX(void)
+{
+    return g_app.lockFollow ? g_app.lockX : g_app.cursorX;
+}
+
+int EffectFocusY(void)
+{
+    return g_app.lockFollow ? g_app.lockY : g_app.cursorY;
 }

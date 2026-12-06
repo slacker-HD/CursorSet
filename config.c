@@ -7,6 +7,8 @@
 #define INI_SECTION L"CursorSet"
 
 static WCHAR g_iniPath[MAX_PATH];
+static WCHAR g_iniTmpPath[MAX_PATH];
+static WCHAR *g_iniWritePath;  /* points to g_iniPath or g_iniTmpPath */
 
 static void BuildPath(void)
 {
@@ -15,6 +17,9 @@ static void BuildPath(void)
     WcsGetDir(g_iniPath, dir, MAX_PATH);
     WcsCpy(g_iniPath, dir);
     WcsCat(g_iniPath, L"cursorset.ini");
+    WcsCpy(g_iniTmpPath, dir);
+    WcsCat(g_iniTmpPath, L"cursorset.ini.tmp");
+    g_iniWritePath = g_iniPath;
 }
 
 void Config_Init(void)
@@ -38,6 +43,10 @@ void Config_Init(void)
     g_app.cfg.speedColor = PAL_CYAN;
     g_app.cfg.speedLen = SPEED_NORMAL;
     g_app.cfg.crosshair = FALSE;
+    g_app.cfg.crosshairOnPress = FALSE;
+    g_app.cfg.timeMark = FALSE;
+    g_app.cfg.coordDisplay = FALSE;
+    g_app.cfg.screenRuler = FALSE;
     g_app.cfg.highlighter = FALSE;
     g_app.cfg.clickFx = TRUE;
     g_app.cfg.spotlight = FALSE;
@@ -46,6 +55,7 @@ void Config_Init(void)
     g_app.cfg.windowReveal = TRUE;
     g_app.cfg.cursorWrap = FALSE;
     g_app.cfg.particleOn = TRUE;
+    g_app.cfg.gravityOn = FALSE;
     g_app.cfg.lang = 0;
     g_app.cfg.autoButton = 0;
     g_app.cfg.autoInterval = 200;
@@ -53,8 +63,20 @@ void Config_Init(void)
     g_app.cfg.autoPattern = 0;
     g_app.cfg.autoHoldMs = 0;
     g_app.cfg.autoCountdown = FALSE;
-    g_app.cfg.autoHotkeyMod = 0;
+    g_app.cfg.autoHotkeyMod = 7;    /* Ctrl+Shift+Alt */
     g_app.cfg.autoHotkeyVk = VK_F7;
+    g_app.cfg.lockHotkeyMod = 7;    /* Ctrl+Shift+Alt */
+    g_app.cfg.lockHotkeyVk = VK_F8;
+    g_app.cfg.rulerHotkeyMod = 7;   /* Ctrl+Shift+Alt */
+    g_app.cfg.rulerHotkeyVk = VK_F9;
+    g_app.cfg.markHotkeyMod = 7;    /* Ctrl+Shift+Alt */
+    g_app.cfg.markHotkeyVk = VK_F10;
+    g_app.cfg.menuHotkeyMod = 7;    /* Ctrl+Shift+Alt */
+    g_app.cfg.menuHotkeyVk = VK_F11;
+    g_app.cfg.markColor = PAL_YELLOW;
+    g_app.cfg.markWidth = 1;    /* 0=thin, 1=medium, 2=thick */
+    g_app.cfg.markTool = MARK_TOOL_LINE;
+    g_app.cfg.markFade = FALSE;
     g_app.cfg.crosshairColor = PAL_WHITE;
     g_app.cfg.highlighterColor = PAL_YELLOW;
     g_app.cfg.glowColor = PAL_CYAN;
@@ -78,7 +100,7 @@ static void PutInt(const WCHAR *key, int value)
 {
     WCHAR buf[32];
     IntToW(value, buf);
-    WritePrivateProfileStringW(INI_SECTION, key, buf, g_iniPath);
+    WritePrivateProfileStringW(INI_SECTION, key, buf, g_iniWritePath);
 }
 
 typedef struct
@@ -96,6 +118,10 @@ static const ScalarCfg g_boolCfg[] = {
     {L"BreathGlow", FALSE, offsetof(Config, breathGlow)},
     {L"SpeedLines", FALSE, offsetof(Config, speedLines)},
     {L"Crosshair", FALSE, offsetof(Config, crosshair)},
+    {L"CrosshairOnPress", FALSE, offsetof(Config, crosshairOnPress)},
+    {L"TimeMark", FALSE, offsetof(Config, timeMark)},
+    {L"CoordDisplay", FALSE, offsetof(Config, coordDisplay)},
+    {L"ScreenRuler", FALSE, offsetof(Config, screenRuler)},
     {L"Highlighter", FALSE, offsetof(Config, highlighter)},
     {L"ClickFx", TRUE, offsetof(Config, clickFx)},
     {L"ClickText", TRUE, offsetof(Config, clickText)},
@@ -107,7 +133,9 @@ static const ScalarCfg g_boolCfg[] = {
     {L"CursorHide", FALSE, offsetof(Config, cursorHide)},
     {L"HideOnKeyboard", TRUE, offsetof(Config, hideOnKeyboard)},
     {L"HideOnIdle", FALSE, offsetof(Config, hideOnIdle)},
-    {L"ParticleOn", TRUE, offsetof(Config, particleOn)}};
+    {L"ParticleOn", TRUE, offsetof(Config, particleOn)},
+    {L"GravityOn", FALSE, offsetof(Config, gravityOn)},
+    {L"MarkFade", FALSE, offsetof(Config, markFade)}};
 
 static const ScalarCfg g_colorCfg[] = {
     {L"CrosshairColor", PAL_WHITE, offsetof(Config, crosshairColor)},
@@ -121,7 +149,8 @@ static const ScalarCfg g_colorCfg[] = {
     {L"WheelDownColor", PAL_MAGENTA, offsetof(Config, wheelDownColor)},
     {L"DragColor", PAL_YELLOW, offsetof(Config, dragColor)},
     {L"DoubleColor", PAL_ORANGE, offsetof(Config, doubleColor)},
-    {L"LongColor", PAL_BLUE, offsetof(Config, longColor)}};
+    {L"LongColor", PAL_BLUE, offsetof(Config, longColor)},
+    {L"MarkColor", PAL_YELLOW, offsetof(Config, markColor)}};
 
 #define CFG_INT(offset) (*(int *)((BYTE *)&g_app.cfg + (offset)))
 #define ARRAY_LEN(a) ((int)(sizeof(a) / sizeof((a)[0])))
@@ -173,10 +202,28 @@ void Config_Load(void)
     g_app.cfg.autoPattern = ClampInt(L"AutoPattern", 0, 0, 2);
     g_app.cfg.autoHoldMs = ClampInt(L"AutoHoldMs", 0, 0, 1000);
     g_app.cfg.autoCountdown = GetInt(L"AutoCountdown", 0) != 0;
-    g_app.cfg.autoHotkeyMod = ClampInt(L"AutoHotkeyMod", 0, 0, 7);
-    g_app.cfg.autoHotkeyVk = ClampInt(L"AutoHotkeyVk", VK_F7, 1, 255);
+    g_app.cfg.autoHotkeyMod = ClampInt(L"AutoHotkeyMod", 7, 0, 7);
+    g_app.cfg.autoHotkeyVk = ClampInt(L"AutoHotkeyVk", VK_F7, 0, 255);
     if (g_app.cfg.autoHotkeyVk == VK_ESCAPE)
         g_app.cfg.autoHotkeyVk = VK_F7;
+    g_app.cfg.lockHotkeyMod = ClampInt(L"LockHotkeyMod", 7, 0, 7);
+    g_app.cfg.lockHotkeyVk = ClampInt(L"LockHotkeyVk", VK_F8, 0, 255);
+    if (g_app.cfg.lockHotkeyVk == VK_ESCAPE)
+        g_app.cfg.lockHotkeyVk = VK_F8;
+    g_app.cfg.rulerHotkeyMod = ClampInt(L"RulerHotkeyMod", 7, 0, 7);
+    g_app.cfg.rulerHotkeyVk = ClampInt(L"RulerHotkeyVk", VK_F9, 0, 255);
+    if (g_app.cfg.rulerHotkeyVk == VK_ESCAPE)
+        g_app.cfg.rulerHotkeyVk = VK_F9;
+    g_app.cfg.markHotkeyMod = ClampInt(L"MarkHotkeyMod", 7, 0, 7);
+    g_app.cfg.markHotkeyVk = ClampInt(L"MarkHotkeyVk", VK_F10, 0, 255);
+    if (g_app.cfg.markHotkeyVk == VK_ESCAPE)
+        g_app.cfg.markHotkeyVk = VK_F10;
+    g_app.cfg.menuHotkeyMod = ClampInt(L"MenuHotkeyMod", 7, 0, 7);
+    g_app.cfg.menuHotkeyVk = ClampInt(L"MenuHotkeyVk", VK_F11, 0, 255);
+    if (g_app.cfg.menuHotkeyVk == VK_ESCAPE)
+        g_app.cfg.menuHotkeyVk = VK_F11;
+    g_app.cfg.markWidth = ClampInt(L"MarkWidth", 1, 0, 2);
+    g_app.cfg.markTool = ClampInt(L"MarkTool", MARK_TOOL_LINE, 0, 2);
     g_app.cfg.hideIdleSec = ClampInt(L"HideIdleSec", 5, 1, 60);
     g_app.cfg.cursorTrailLen = ClampInt(L"CursorTrailLen", 1, 0, 2);
     g_app.cfg.speedLen = (SpeedLenMode)ClampInt(L"SpeedLen", SPEED_NORMAL, 0, 2);
@@ -190,7 +237,7 @@ void Config_Load(void)
     WritePrivateProfileStringW(INI_SECTION, L"ColorPicker", NULL, g_iniPath);
 }
 
-void Config_Save(void)
+static void WriteAllSettings(void)
 {
     int v;
     PutInt(L"Type", (int)g_app.cfg.shape);
@@ -213,8 +260,37 @@ void Config_Save(void)
     PutInt(L"AutoCountdown", g_app.cfg.autoCountdown ? 1 : 0);
     PutInt(L"AutoHotkeyMod", g_app.cfg.autoHotkeyMod);
     PutInt(L"AutoHotkeyVk", g_app.cfg.autoHotkeyVk);
+    PutInt(L"LockHotkeyMod", g_app.cfg.lockHotkeyMod);
+    PutInt(L"LockHotkeyVk", g_app.cfg.lockHotkeyVk);
+    PutInt(L"RulerHotkeyMod", g_app.cfg.rulerHotkeyMod);
+    PutInt(L"RulerHotkeyVk", g_app.cfg.rulerHotkeyVk);
+    PutInt(L"MarkHotkeyMod", g_app.cfg.markHotkeyMod);
+    PutInt(L"MarkHotkeyVk", g_app.cfg.markHotkeyVk);
+    PutInt(L"MenuHotkeyMod", g_app.cfg.menuHotkeyMod);
+    PutInt(L"MenuHotkeyVk", g_app.cfg.menuHotkeyVk);
+    PutInt(L"MarkWidth", g_app.cfg.markWidth);
+    PutInt(L"MarkTool", g_app.cfg.markTool);
     PutInt(L"HideIdleSec", g_app.cfg.hideIdleSec);
     PutInt(L"CursorTrailLen", g_app.cfg.cursorTrailLen);
     PutInt(L"SpeedLen", g_app.cfg.speedLen);
     PutInt(L"FireworkColor", g_app.cfg.fireworkColor);
+}
+
+void Config_Save(void)
+{
+    /* Write to a temporary file first, then atomically replace the real ini.
+     * A crash mid-write can only damage the temp file, never the user's
+     * settings. MoveFileEx with REPLACE_EXISTING stays XP-compatible. */
+    DeleteFileW(g_iniTmpPath);
+    g_iniWritePath = g_iniTmpPath;
+    WriteAllSettings();
+
+    if (MoveFileExW(g_iniTmpPath, g_iniPath, MOVEFILE_REPLACE_EXISTING))
+    {
+        g_iniWritePath = g_iniPath;
+        return;
+    }
+    /* Fallback (e.g. ini locked): a full in-place rewrite. */
+    g_iniWritePath = g_iniPath;
+    WriteAllSettings();
 }

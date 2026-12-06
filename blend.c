@@ -80,7 +80,7 @@ void PutPixel(int x, int y, int r, int g, int b, int a)
 }
 
 
-void PresentLayered(HWND hwnd, HDC hdc, int w, int h)
+BOOL PresentLayered(HWND hwnd, HDC hdc, int w, int h)
 {
     BLENDFUNCTION bf;
     POINT ptSrc;
@@ -93,7 +93,7 @@ void PresentLayered(HWND hwnd, HDC hdc, int w, int h)
     ptSrc.y = 0;
     size.cx = w;
     size.cy = h;
-    UpdateLayeredWindow(hwnd, NULL, NULL, &size, hdc, &ptSrc, 0, &bf, ULW_ALPHA);
+    return UpdateLayeredWindow(hwnd, NULL, NULL, &size, hdc, &ptSrc, 0, &bf, ULW_ALPHA);
 }
 
 void BlendPixel(int x, int y, int r, int g, int b, int a)

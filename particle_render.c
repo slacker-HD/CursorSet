@@ -23,11 +23,6 @@ static void DrawBubble(int cx, int cy, int r, COLORREF rgb, int alpha)
     }
 }
 
-static int AbsInt(int v)
-{
-    return v < 0 ? -v : v;
-}
-
 static BOOL InPolygon(int px, int py, const int *vx, const int *vy, int n)
 {
     int i, j, crossings = 0;
@@ -70,7 +65,7 @@ static void DrawPolyShape(int cx, int cy, int r, const int pts[][2], int n,
 static void DrawLineShape(int x0, int y0, int x1, int y1,
                           COLORREF rgb, int alpha)
 {
-    int dx = AbsInt(x1 - x0), dy = AbsInt(y1 - y0);
+    int dx = IntAbs(x1 - x0), dy = IntAbs(y1 - y0);
     int sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
     int err = dx - dy, e2;
     int cr = (int)(rgb & 0xff), cg = (int)((rgb >> 8) & 0xff), cb = (int)((rgb >> 16) & 0xff);

@@ -9,9 +9,16 @@ void WcsCat(WCHAR *d, const WCHAR *s);
 void WcsGetDir(const WCHAR *path, WCHAR *out, int outLen);
 void ZeroStruct(void *p, int n);
 void IntToW(int v, WCHAR *out);
-int  EffectDpiAtCursor(void);
+int  IntToDec(char *out, int v);
+void FormatHotkey(WCHAR out[64], int mod, int vk);
+int  EffectFocusX(void);
+int  EffectFocusY(void);
 int  EffectScale(int value);
 void EffectDpi_Reset(void);
+int  IntAbs(int v);
+HWND MakeControl(HWND parent, DWORD exStyle, const WCHAR *cls,
+                 const WCHAR *text, DWORD style,
+                 int x, int y, int w, int h, int id);
 HCURSOR CreateBlankCursor(void);
 
 #endif

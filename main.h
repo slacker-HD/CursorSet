@@ -11,10 +11,18 @@
 #define APP_CLASS L"CursorSetMain"
 #define OVERLAY_CLASS L"CursorSetOverlay"
 #define MAX_PARTICLES 64
+#define PMODE_DRIFT   0
+#define PMODE_GRAVITY 1
 #define MAX_CLICK_FX 24
 #define WM_APP_TRAY (WM_APP + 1)
 #define WM_APP_TICK (WM_APP + 2)
 #define TRAY_ID 1
+
+#define MAX_MARKS 64
+#define MAX_MARK_POINTS 256
+#define MARK_TOOL_LINE  0
+#define MARK_TOOL_RECT  1
+#define MARK_TOOL_ARROW 2
 
 typedef enum
 {
@@ -92,6 +100,11 @@ typedef struct
     int speedColor;
     SpeedLenMode speedLen;
     BOOL crosshair;
+    BOOL crosshairOnPress;  /* show crosshair only while a mouse button is held */
+    BOOL gravityOn;         /* gravity particles: pulled toward the cursor */
+    BOOL timeMark;          /* timestamp label on each click */
+    BOOL coordDisplay;      /* live cursor coordinates */
+    BOOL screenRuler;       /* drag-to-measure ruler */
     BOOL highlighter;
     BOOL clickFx;
     BOOL clickText;
@@ -114,6 +127,18 @@ typedef struct
     BOOL autoCountdown;  /* 3-2-1 before first click */
     int autoHotkeyMod;   /* bits: 1=Ctrl, 2=Shift, 4=Alt */
     int autoHotkeyVk;
+    int lockHotkeyMod;   /* bits: 1=Ctrl, 2=Shift, 4=Alt */
+    int lockHotkeyVk;
+    int rulerHotkeyMod;
+    int rulerHotkeyVk;
+    int markHotkeyMod;
+    int markHotkeyVk;
+    int menuHotkeyMod;
+    int menuHotkeyVk;
+    int markColor;
+    int markWidth;
+    int markTool;
+    BOOL markFade;
     int crosshairColor;
     int highlighterColor;
     int glowColor;
@@ -134,6 +159,7 @@ typedef struct
     int age, life;
     int size;
     int shape; /* SHAPE_BUBBLE / SHAPE_STAR */
+    int mode;  /* PMODE_DRIFT / PMODE_GRAVITY */
     COLORREF rgb;
     int alpha;
     BOOL alive;
@@ -149,9 +175,23 @@ typedef struct
 
 typedef struct
 {
+    int kind;              /* MARK_TOOL_* */
+    int color;             /* palette index */
+    int width;             /* 1..5 */
+    int fade;              /* temporary stroke: fades out after a delay */
+    DWORD born;
+    int pointCount;
+    POINT pts[MAX_MARK_POINTS];
+    int x0, y0, x1, y1;    /* rectangles and arrows */
+    BOOL alive;
+} Mark;
+
+typedef struct
+{
     HINSTANCE hInst;
     HWND hwndMain;
     HWND hwndOverlay;
+    BOOL gdiFallback;       /* overlay fell back from UpdateLayeredWindow */
     HICON hTrayOn;
     HDC hdcMem;
     HBITMAP hDib;
@@ -162,6 +202,10 @@ typedef struct
     Particle particles[MAX_PARTICLES];
     ClickEffect clickFx[MAX_CLICK_FX];
     int cursorX, cursorY;
+    BOOL lockFollow;        /* spotlight/highlighter pinned to lockX/lockY */
+    int lockX, lockY;
+    BOOL markMode;          /* session-only annotation mode */
+    BOOL mouseDown;         /* any mouse button currently held */
     int lastX, lastY;
     int velX, velY;         /* recent pointer velocity for speed lines */
     DWORD velTick;
@@ -186,5 +230,8 @@ extern App g_app;
 
 /* main.c */
 int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrev, LPSTR cmd, int show);
+void LockFollow_Toggle(void);
+void Status_HotkeyBalloon(const WCHAR *action, int mod, int vk,
+                          const WCHAR *hint);
 
 #endif

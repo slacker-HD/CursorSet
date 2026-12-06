@@ -9,6 +9,8 @@
 #include "particles.h"
 #include "particle_window.h"
 #include "effect_window.h"
+#include "ruler.h"
+#include "mark.h"
 #include "blend.h"
 #include "particle_render.h"
 #include "cursor_zoom.h"
@@ -55,12 +57,55 @@ static void AutoClick_Balloon(const WCHAR *text)
     Shell_NotifyIconW(NIM_MODIFY, &nid);
 }
 
+/* Append " (Press X to ...)" to a status balloon so the user knows which
+ * key toggles the feature back. If the hotkey was cleared, point to the menu. */
+void Status_HotkeyBalloon(const WCHAR *action, int mod, int vk,
+                          const WCHAR *hint)
+{
+    WCHAR key[64];
+    WCHAR text[192];
+    if (vk == 0)
+    {
+        AutoClick_Balloon(action);
+        return;
+    }
+    FormatHotkey(key, mod, vk);
+    text[0] = 0;
+    WcsCat(text, action);
+    WcsCat(text, L" (");
+    WcsCat(text, key);
+    WcsCat(text, L" ");
+    WcsCat(text, hint);
+    WcsCat(text, L")");
+    AutoClick_Balloon(text);
+}
+
 static void AutoClick_CountdownBalloon(int sec)
 {
     WCHAR text[8];
     text[0] = (WCHAR)(L'0' + sec);
     text[1] = 0;
     AutoClick_Balloon(text);
+}
+
+void LockFollow_Toggle(void)
+{
+    POINT pt;
+    if (!g_app.lockFollow)
+    {
+        GetCursorPos(&pt);
+        g_app.lockX = pt.x;
+        g_app.lockY = pt.y;
+        g_app.lockFollow = TRUE;
+        Status_HotkeyBalloon(UI(LOCKED), g_app.cfg.lockHotkeyMod,
+                             g_app.cfg.lockHotkeyVk, UI(HINT_UNLOCK));
+    }
+    else
+    {
+        g_app.lockFollow = FALSE;
+        Status_HotkeyBalloon(UI(UNLOCKED), g_app.cfg.lockHotkeyMod,
+                             g_app.cfg.lockHotkeyVk, UI(HINT_LOCK));
+    }
 }
 
 static int CurrentHotkeyMods(void)
@@ -147,7 +192,8 @@ void AutoClick_Stop(void)
         return;
     g_app.autoRunning = FALSE;
     AutoClick_ClearRunState();
-    AutoClick_Balloon(UI(AUTO_STOPPED));
+    Status_HotkeyBalloon(UI(AUTO_STOPPED), g_app.cfg.autoHotkeyMod,
+                         g_app.cfg.autoHotkeyVk, UI(HINT_START));
 }
 
 void AutoClick_Toggle(void)
@@ -169,7 +215,8 @@ void AutoClick_Toggle(void)
     else
     {
         s_autoNextTick = GetTickCount() + (DWORD)g_app.cfg.autoInterval;
-        AutoClick_Balloon(UI(AUTO_STARTED));
+        Status_HotkeyBalloon(UI(AUTO_STARTED), g_app.cfg.autoHotkeyMod,
+                             g_app.cfg.autoHotkeyVk, UI(HINT_STOP));
     }
 }
 
@@ -212,7 +259,8 @@ static void AutoClick_Tick(void)
         {
             s_autoCountdownEnd = 0;
             s_autoNextTick = now;
-            AutoClick_Balloon(UI(START));
+            Status_HotkeyBalloon(UI(START), g_app.cfg.autoHotkeyMod,
+                                 g_app.cfg.autoHotkeyVk, UI(HINT_STOP));
             return;
         }
         sec = (int)(s_autoCountdownEnd - now + 999) / 1000;
@@ -269,6 +317,36 @@ static LRESULT CALLBACK MouseHookProc(int nCode, WPARAM wParam, LPARAM lParam)
              wParam == WM_MBUTTONDOWN || wParam == WM_XBUTTONDOWN ||
              wParam == WM_MOUSEWHEEL || wParam == WM_MOUSEHWHEEL)
         CursorHide_OnMouseActivity();
+    /* TrackPopupMenu needs its own mouse clicks. Never swallow input while
+     * the tray menu or any modal dialog is open, even in annotation mode. */
+    if (g_app.markMode && !g_app.menuOpen && !g_app.modalOpen)
+    {
+        if (wParam == WM_LBUTTONDOWN)
+        {
+            Marks_Begin(ms->pt.x, ms->pt.y);
+            return 1;
+        }
+        if (wParam == WM_LBUTTONUP && Marks_IsDrawing())
+        {
+            Marks_End(ms->pt.x, ms->pt.y);
+            return 1;
+        }
+        if (wParam == WM_MOUSEMOVE && Marks_IsDrawing())
+            Marks_Move(ms->pt.x, ms->pt.y);
+    }
+    if (g_app.cfg.screenRuler)
+    {
+        if (wParam == WM_LBUTTONDOWN)
+        {
+            Ruler_Start(ms->pt.x, ms->pt.y);
+            return 1;
+        }
+        if (wParam == WM_LBUTTONUP && Ruler_IsDragging())
+        {
+            Ruler_End();
+            return 1;
+        }
+    }
     if (g_app.pickerActive && wParam == WM_LBUTTONDOWN)
     {
         if (Picker_HandleMouseDown())
@@ -352,6 +430,11 @@ static void PollKeyboard(void)
             continue;
         if (vk == VK_ESCAPE)
         {
+            if (g_app.markMode && !g_app.menuOpen && !g_app.modalOpen)
+            {
+                Tray_Command(IDM_MARK_MODE);
+                continue;
+            }
             if (g_app.autoRunning)
                 AutoClick_Stop();
             if (g_app.pickerActive)
@@ -364,6 +447,38 @@ static void PollKeyboard(void)
             if (g_app.cfg.autoHotkeyMod & 1)
                 g_lastCtrlTick = 0;
             AutoClick_Toggle();
+            continue;
+        }
+        if (!g_app.menuOpen && !g_app.modalOpen &&
+            vk == g_app.cfg.menuHotkeyVk &&
+            CurrentHotkeyMods() == g_app.cfg.menuHotkeyMod)
+        {
+            Tray_ShowMenu();
+            continue;
+        }
+        if (!g_app.menuOpen && !g_app.modalOpen &&
+            vk == g_app.cfg.markHotkeyVk &&
+            CurrentHotkeyMods() == g_app.cfg.markHotkeyMod)
+        {
+            Tray_Command(IDM_MARK_MODE);
+            continue;
+        }
+        if (g_app.markMode && !g_app.menuOpen && !g_app.modalOpen &&
+            vk == 'Z' && (CurrentHotkeyMods() & 1))
+        {
+            Marks_Undo();
+            continue;
+        }
+        if (!g_app.modalOpen && vk == g_app.cfg.lockHotkeyVk &&
+            CurrentHotkeyMods() == g_app.cfg.lockHotkeyMod)
+        {
+            LockFollow_Toggle();
+            continue;
+        }
+        if (!g_app.modalOpen && vk == g_app.cfg.rulerHotkeyVk &&
+            CurrentHotkeyMods() == g_app.cfg.rulerHotkeyMod)
+        {
+            Tray_Command(IDM_RULER);
             continue;
         }
         if (g_app.cfg.locateCtrl &&
@@ -417,6 +532,8 @@ static LRESULT CALLBACK MainWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         PollKeyboard();
         AutoClick_Tick();
         ParticleWindows_Update();
+        Ruler_Tick();
+        Marks_Tick();
         EffectWindows_Update();
         WindowReveal_Update();
         return 0;

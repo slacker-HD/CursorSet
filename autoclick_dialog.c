@@ -64,41 +64,11 @@ static int ParseNum(HWND dlg, int id, int def, int minv, int maxv, BOOL *bad)
     return v;
 }
 
-static void FormatHotkey(WCHAR out[64], int mod, int vk)
-{
-    WCHAR key[32];
-    UINT scan;
-    out[0] = 0;
-    if (mod & 1)
-        WcsCat(out, L"Ctrl+");
-    if (mod & 2)
-        WcsCat(out, L"Shift+");
-    if (mod & 4)
-        WcsCat(out, L"Alt+");
-    scan = (MapVirtualKeyW((UINT)vk, 0) & 0xffu) << 16;
-    if (scan == 0 || !GetKeyNameTextW((LONG)scan, key, 32))
-        WcsCpy(key, L"?");
-    WcsCat(out, key);
-}
-
 static void RefreshHotkeyLabel(HWND hwnd)
 {
     WCHAR label[64];
     FormatHotkey(label, g_app.cfg.autoHotkeyMod, g_app.cfg.autoHotkeyVk);
     SetWindowTextW(GetDlgItem(hwnd, LBL_HOTKEY), label);
-}
-
-static HWND MakeControl(HWND parent, DWORD exStyle, const WCHAR *cls,
-                        const WCHAR *text, DWORD style,
-                        int x, int y, int w, int h, int id)
-{
-    HWND ctrl = CreateWindowExW(exStyle, cls, text, WS_CHILD | WS_VISIBLE | style,
-                                x, y, w, h, parent, (HMENU)(UINT_PTR)id,
-                                g_app.hInst, NULL);
-    if (ctrl != NULL)
-        SendMessageW(ctrl, WM_SETFONT,
-                     (WPARAM)GetStockObject(DEFAULT_GUI_FONT), TRUE);
-    return ctrl;
 }
 
 static void StopCapture(void)

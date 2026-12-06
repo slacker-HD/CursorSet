@@ -23,6 +23,7 @@
     X(TARGET_LONG, L"长按颜色", L"Long press color") \
     X(TARGET_GLOW, L"光晕颜色", L"Glow color") \
     X(TARGET_SPEED, L"速度线颜色", L"Speed line color") \
+    X(TARGET_MARK, L"标注颜色", L"Annotation color") \
     X(QUICK_SHAKE, L"快速晃动放大指针", L"Shake to locate pointer") \
     X(CTRL_LOCATE, L"双击 Ctrl 定位鼠标", L"Double Ctrl to locate pointer") \
     X(CURSOR_TRAIL_ON, L"启用光标残影", L"Enable cursor trail") \
@@ -72,7 +73,40 @@
     X(COUNT_LOW, L"少数", L"Few") \
     X(COUNT, L"数量", L"Count") \
     X(PARTICLE, L"粒子效果", L"Particles") \
+    X(GRAVITY, L"引力粒子", L"Gravity particles") \
     X(CROSSHAIR_ON, L"启用十字线", L"Enable crosshair") \
+    X(CROSSHAIR_PRESS, L"按住鼠标时显示", L"Show while mouse held") \
+    X(TIME_MARK, L"点击时显示时间戳", L"Show timestamp on click") \
+    X(COORD_DISPLAY, L"坐标显示", L"Coordinates") \
+    X(LOCK_FOLLOW, L"锁定跟随", L"Lock follow") \
+    X(RULER, L"屏幕标尺", L"Screen ruler") \
+    X(LOCKED, L"已锁定鼠标位置", L"Pointer position locked") \
+    X(UNLOCKED, L"已取消锁定", L"Lock released") \
+    X(HINT_STOP, L"停止", L"to stop") \
+    X(HINT_START, L"启动", L"to start") \
+    X(HINT_UNLOCK, L"解除锁定", L"to unlock") \
+    X(HINT_LOCK, L"重新锁定", L"to lock") \
+    X(HINT_RULER_OFF, L"关闭标尺", L"to hide ruler") \
+    X(HINT_RULER_ON, L"开启标尺", L"to show ruler") \
+    X(RULER_ON, L"屏幕标尺已开启", L"Screen ruler on") \
+    X(RULER_OFF, L"屏幕标尺已关闭", L"Screen ruler off") \
+    X(MARK_MODE, L"批注模式", L"Annotation mode") \
+    X(MARK_GROUP, L"标注绘制", L"Annotations") \
+    X(MARK_ON, L"批注模式已开启", L"Annotation mode on") \
+    X(MARK_OFF, L"批注模式已关闭", L"Annotation mode off") \
+    X(HINT_MARK_OFF, L"退出批注", L"to exit") \
+    X(HINT_MARK_ON, L"进入批注", L"to start") \
+    X(MARK_UNDO, L"撤销一笔", L"Undo last stroke") \
+    X(MARK_CLEAR, L"清空全部标注", L"Clear all annotations") \
+    X(MARK_TOOL, L"绘制工具", L"Drawing tool") \
+    X(MARK_LINE, L"自由画线", L"Freehand line") \
+    X(MARK_RECT, L"矩形框", L"Rectangle") \
+    X(MARK_ARROW, L"箭头", L"Arrow") \
+    X(MARK_WIDTH, L"线条粗细", L"Line width") \
+    X(MARK_W1, L"细", L"Thin") \
+    X(MARK_W3, L"中", L"Medium") \
+    X(MARK_W5, L"粗", L"Thick") \
+    X(MARK_FADE, L"临时渐隐笔迹", L"Temporary fading strokes") \
     X(CROSSHAIR, L"十字线", L"Crosshair") \
     X(HIGHLIGHTER_ON, L"启用荧光笔", L"Enable highlighter") \
     X(HIGHLIGHTER, L"荧光笔", L"Highlighter") \
@@ -87,7 +121,7 @@
     X(SPEED_LEN, L"速度线长度", L"Speed line length") \
     X(WHEEL_EFFECT, L"滚轮效果", L"Wheel effects") \
     X(CLICK_FX, L"点击效果", L"Click effects") \
-    X(CLICK_TEXT, L"显示按键文字", L"Show button text") \
+    X(CLICK_TEXT, L"显示鼠标字母", L"Show mouse letters") \
     X(SPOTLIGHT_ON, L"启用聚光灯", L"Enable spotlight") \
     X(SPOTLIGHT, L"聚光灯模式", L"Spotlight mode") \
     X(HOMEPAGE, L"打开主页", L"Open homepage") \
@@ -116,9 +150,19 @@
     X(INVALID_VALUE, L"请输入有效数值。\n间隔 50-60000，次数 0-100000，按住 0-1000。", \
         L"Enter a valid value.\nInterval 50-60000, count 0-100000, hold 0-1000.") \
     X(DLG_TITLE, L"自动点击设置", L"Auto click settings") \
+    X(HOTKEYS, L"快捷键设置", L"Hotkey settings") \
+    X(HOTKEY_AUTO, L"自动点击启停：", L"Auto click toggle:") \
+    X(HOTKEY_LOCK, L"锁定跟随：", L"Lock follow:") \
+    X(HOTKEY_RULER, L"屏幕标尺：", L"Screen ruler:") \
+    X(HOTKEY_MARK, L"批注模式：", L"Annotation mode:") \
+    X(HOTKEY_MENU, L"托盘菜单：", L"Tray menu:") \
+    X(HOTKEY_HINT, L"点击“设置”后按键。Esc 取消，Delete 清除。\n清除后该功能只能从托盘菜单使用。", \
+        L"Click Set, then press a key. Esc cancels, Delete clears.\nOnce cleared, use the tray menu only.") \
+    X(HOTKEY_CONFLICT, L"该组合已被其他功能占用，请换一个组合。", \
+        L"That combination is already used by another function. Choose another.") \
     X(ABOUT_TITLE, L"关于 CursorSet", L"About CursorSet") \
-    X(ABOUT_TEXT, L"鼠标增强工具：粒子跟随、指针放大、十字线、荧光笔\r\n点击/滚轮/拖拽/双击/长按特效与聚光灯模式", \
-        L"Mouse enhancement tool: particles, pointer zoom, crosshair, highlighter\r\nClick/wheel/drag/double/long press effects and spotlight mode") \
+    X(ABOUT_TEXT, L"鼠标增强工具：粒子、残影、十字线、荧光笔、聚光灯\r\n点击效果、鼠标字母、点击时间戳、坐标显示、速度线、自动点击\r\n标注绘制：画线、矩形、箭头、文字、撤销、清屏", \
+        L"Mouse tool: particles, cursor trail, crosshair, highlighter, spotlight\r\nClick FX, mouse letters, click timestamp, coordinates, speed lines, auto click\r\nAnnotations: lines, rectangles, arrows, text, undo and clear") \
     X(AUTO_STOPPED, L"自动点击已停止", L"Auto click stopped") \
     X(AUTO_STARTED, L"自动点击已开始", L"Auto click started") \
     X(START, L"开始", L"Start")
