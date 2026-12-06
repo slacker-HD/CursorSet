@@ -69,11 +69,13 @@ nmake /nologo /f Makefile clean
 
 | 文件 | 说明 |
 | --- | --- |
-| `main.c` / `main.h` | 程序入口、主窗口、消息循环、全局钩子、自动点击调度 |
+| `main.c` / `main.h` | 程序入口、主窗口、消息循环、全局钩子 |
 | `tray.c` / `tray.h` / `resource.h` | 托盘菜单、命令分发、资源 ID 与版本常量 |
 | `config.c` / `config.h` | INI 读写、默认值与配置校验 |
 | `hotkey_dialog.c` / `hotkey_dialog.h` | 五个全局热键的设置对话框 |
+| `autoclick.c` / `autoclick.h` | 自动点击运行时状态机：倒计时、连发、按压释放与计数 |
 | `autoclick_dialog.c` / `autoclick_dialog.h` | 自动点击设置对话框 |
+| `status.c` / `status.h` | 托盘气泡状态提示与热键提示 |
 | `about.c` / `about.h` / `lang.c` / `lang.h` | 关于对话框与中英文文案表 |
 | `overlay.c` / `overlay.h` / `layer_window.c` / `layer_window.h` | 全屏 DIB 表面与分层窗口通用封装 |
 | `blend.c` / `blend.h` / `palette.c` / `palette.h` | 像素混合、调色板 |

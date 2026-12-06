@@ -3,6 +3,7 @@
 #include "main.h"
 #include "mark.h"
 #include "autoclick_dialog.h"
+#include "status.h"
 #include "blend.h"
 #include "palette.h"
 #include "util.h"

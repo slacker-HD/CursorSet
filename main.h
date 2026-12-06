@@ -231,7 +231,5 @@ extern App g_app;
 /* main.c */
 int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrev, LPSTR cmd, int show);
 void LockFollow_Toggle(void);
-void Status_HotkeyBalloon(const WCHAR *action, int mod, int vk,
-                          const WCHAR *hint);
 
 #endif

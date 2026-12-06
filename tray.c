@@ -16,6 +16,7 @@
 #include "config.h"
 #include "autoclick_dialog.h"
 #include "hotkey_dialog.h"
+#include "status.h"
 #include "util.h"
 #include "lang.h"
 
@@ -91,6 +92,98 @@ typedef struct
     BYTE offset;
     BYTE lang;
 } MenuToggle;
+
+#define ARRAY_LEN(a) ((int)(sizeof(a) / sizeof((a)[0])))
+
+/* One row describes a config-backed toggle end to end: its menu command,
+ * the Config field it flips, and the side effect to run after the flip.
+ * Menu layout arrays below only decide ordering, label and checked state. */
+typedef struct
+{
+    WORD id;
+    BYTE offset;
+    BYTE fx;
+} ToggleDef;
+
+enum
+{
+    FX_NONE = 0, FX_PARTICLES, FX_ZOOM, FX_TRAIL, FX_TIME, FX_GRAVITY,
+    FX_CLICK, FX_RULER, FX_WRAP, FX_REVEAL, FX_CURSOR_HIDE
+};
+
+static const ToggleDef s_toggleDefs[] = {
+    {IDM_FADE_DISABLE, offsetof(Config, idleFade), FX_NONE},
+    {IDM_STOP, offsetof(Config, particleOn), FX_PARTICLES},
+    {IDM_SHAKE_ZOOM, offsetof(Config, shakeZoom), FX_ZOOM},
+    {IDM_CURSOR_TRAIL, offsetof(Config, cursorTrail), FX_TRAIL},
+    {IDM_CTRL_LOCATE, offsetof(Config, locateCtrl), FX_NONE},
+    {IDM_KEY_VIZ, offsetof(Config, keyViz), FX_NONE},
+    {IDM_WINDOW_REVEAL, offsetof(Config, windowReveal), FX_REVEAL},
+    {IDM_CURSOR_WRAP, offsetof(Config, cursorWrap), FX_WRAP},
+    {IDM_CURSOR_HIDE, offsetof(Config, cursorHide), FX_CURSOR_HIDE},
+    {IDM_HIDE_ON_KEYBOARD, offsetof(Config, hideOnKeyboard), FX_CURSOR_HIDE},
+    {IDM_HIDE_ON_IDLE, offsetof(Config, hideOnIdle), FX_CURSOR_HIDE},
+    {IDM_CROSSHAIR, offsetof(Config, crosshair), FX_NONE},
+    {IDM_CROSSHAIR_PRESS, offsetof(Config, crosshairOnPress), FX_NONE},
+    {IDM_HIGHLIGHTER, offsetof(Config, highlighter), FX_NONE},
+    {IDM_SPOTLIGHT, offsetof(Config, spotlight), FX_NONE},
+    {IDM_CLICK_FX, offsetof(Config, clickFx), FX_CLICK},
+    {IDM_CLICK_FIREWORK, offsetof(Config, clickFirework), FX_NONE},
+    {IDM_CLICK_TEXT, offsetof(Config, clickText), FX_NONE},
+    {IDM_TIME_MARK, offsetof(Config, timeMark), FX_TIME},
+    {IDM_COORD_DISPLAY, offsetof(Config, coordDisplay), FX_NONE},
+    {IDM_RULER, offsetof(Config, screenRuler), FX_RULER},
+    {IDM_BREATH_GLOW, offsetof(Config, breathGlow), FX_NONE},
+    {IDM_SPEED_LINES, offsetof(Config, speedLines), FX_NONE},
+    {IDM_GRAVITY, offsetof(Config, gravityOn), FX_GRAVITY},
+    {IDM_MARK_FADE, offsetof(Config, markFade), FX_NONE}};
+
+static void ApplyToggleFx(BYTE fx, BOOL on)
+{
+    switch (fx)
+    {
+    case FX_PARTICLES:
+        if (!on) Particles_Reset();
+        break;
+    case FX_ZOOM:
+        if (!on) Render_CursorZoomReset();
+        break;
+    case FX_TRAIL:
+        if (!on) EffectWindows_ResetTrail();
+        break;
+    case FX_TIME:
+        if (!on) EffectWindows_ResetTimeMark();
+        break;
+    case FX_GRAVITY:
+        Particles_Reset();
+        break;
+    case FX_CLICK:
+        if (!on) ClickEffects_Reset();
+        break;
+    case FX_RULER:
+        if (!on) Ruler_Stop();
+        Status_HotkeyBalloon(on ? UI(RULER_ON) : UI(RULER_OFF),
+                             g_app.cfg.rulerHotkeyMod, g_app.cfg.rulerHotkeyVk,
+                             on ? UI(HINT_RULER_OFF) : UI(HINT_RULER_ON));
+        break;
+    case FX_WRAP:
+        CursorWrap_ResetState();
+        if (on) g_app.cfg.windowReveal = FALSE;
+        break;
+    case FX_REVEAL:
+        if (on)
+        {
+            g_app.cfg.cursorWrap = FALSE;
+            CursorWrap_ResetState();
+        }
+        break;
+    case FX_CURSOR_HIDE:
+        CursorHide_Reset();
+        break;
+    default:
+        break;
+    }
+}
 
 static const MenuToggle s_topTogglesA[] = {
     {IDM_SHAKE_ZOOM, offsetof(Config, shakeZoom), LANG_QUICK_SHAKE},
@@ -194,10 +287,10 @@ void Tray_ShowMenu(void)
     Marks_Cancel();
 
     /* 常用手势放最上面 */
-    AppendToggleItems(menu, s_topTogglesA, 2);
+    AppendToggleItems(menu, s_topTogglesA, ARRAY_LEN(s_topTogglesA));
     AppendMenuW(menu, Checked(g_app.pickerActive), IDM_COLOR_PICKER,
                 g_app.pickerActive ? UI(PICKER_STOP) : UI(PICKER_START));
-    AppendToggleItems(menu, s_topTogglesB, 6);
+    AppendToggleItems(menu, s_topTogglesB, ARRAY_LEN(s_topTogglesB));
 
     /* 自动点击：运行态不写 INI，菜单直接反映本次会话是否正在点击 */
     group = AppendGroup(menu, UI(AUTO), TRUE);
@@ -209,7 +302,7 @@ void Tray_ShowMenu(void)
 
     /* 粒子效果：开关在上，选项在下，与其他分组保持一致 */
     group = AppendGroup(menu, UI(PARTICLE), TRUE);
-    AppendToggleItems(group, s_particleToggles, 3);
+    AppendToggleItems(group, s_particleToggles, ARRAY_LEN(s_particleToggles));
     AppendMenuW(group, MF_SEPARATOR, 0, NULL);
     sub = CreateMenu();
     for (i = 0; i < 6; i++)
@@ -352,75 +445,16 @@ void Tray_Command(WORD id)
     static const BYTE shapeBits[7] = {
         SHAPE_BUBBLE, SHAPE_STAR, 0, SHAPE_HEART,
         SHAPE_DIAMOND, SHAPE_SNOW, SHAPE_TRIANGLE};
-    static const WORD toggleIds[] = {
-        IDM_FADE_DISABLE, IDM_STOP, IDM_SHAKE_ZOOM, IDM_CURSOR_TRAIL,
-        IDM_CTRL_LOCATE,
-        IDM_KEY_VIZ, IDM_WINDOW_REVEAL, IDM_CURSOR_WRAP,
-        IDM_CURSOR_HIDE, IDM_HIDE_ON_KEYBOARD, IDM_HIDE_ON_IDLE,
-        IDM_CROSSHAIR, IDM_CROSSHAIR_PRESS, IDM_HIGHLIGHTER, IDM_SPOTLIGHT,
-        IDM_CLICK_FX, IDM_CLICK_FIREWORK, IDM_CLICK_TEXT,
-        IDM_TIME_MARK, IDM_COORD_DISPLAY, IDM_RULER,
-        IDM_BREATH_GLOW, IDM_SPEED_LINES, IDM_GRAVITY, IDM_MARK_FADE};
-    static const BYTE toggleOffsets[] = {
-        offsetof(Config, idleFade), offsetof(Config, particleOn),
-        offsetof(Config, shakeZoom), offsetof(Config, cursorTrail),
-        offsetof(Config, locateCtrl),
-        offsetof(Config, keyViz), offsetof(Config, windowReveal),
-        offsetof(Config, cursorWrap),
-        offsetof(Config, cursorHide), offsetof(Config, hideOnKeyboard),
-        offsetof(Config, hideOnIdle),
-        offsetof(Config, crosshair), offsetof(Config, crosshairOnPress),
-        offsetof(Config, highlighter), offsetof(Config, spotlight),
-        offsetof(Config, clickFx),
-        offsetof(Config, clickFirework),
-        offsetof(Config, clickText), offsetof(Config, timeMark),
-        offsetof(Config, coordDisplay), offsetof(Config, screenRuler),
-        offsetof(Config, breathGlow), offsetof(Config, speedLines),
-        offsetof(Config, gravityOn), offsetof(Config, markFade)};
     int i;
 
-    for (i = 0; i < (int)(sizeof(toggleIds) / sizeof(toggleIds[0])); i++)
+    for (i = 0; i < ARRAY_LEN(s_toggleDefs); i++)
     {
-        if (id != toggleIds[i])
+        if (id != s_toggleDefs[i].id)
             continue;
         {
-            BOOL *flag = (BOOL *)((BYTE *)&g_app.cfg + toggleOffsets[i]);
+            BOOL *flag = (BOOL *)((BYTE *)&g_app.cfg + s_toggleDefs[i].offset);
             *flag = !*flag;
-            if (id == IDM_STOP && !*flag)
-                Particles_Reset();
-            else if (id == IDM_SHAKE_ZOOM && !*flag)
-                Render_CursorZoomReset();
-            else if (id == IDM_CURSOR_TRAIL && !*flag)
-                EffectWindows_ResetTrail();
-            else if (id == IDM_TIME_MARK && !*flag)
-                EffectWindows_ResetTimeMark();
-            else if (id == IDM_GRAVITY)
-                Particles_Reset();
-            else if (id == IDM_CLICK_FX && !*flag)
-                ClickEffects_Reset();
-            else if (id == IDM_RULER)
-            {
-                if (!*flag)
-                    Ruler_Stop();
-                Status_HotkeyBalloon(*flag ? UI(RULER_ON) : UI(RULER_OFF),
-                                     g_app.cfg.rulerHotkeyMod,
-                                     g_app.cfg.rulerHotkeyVk,
-                                     *flag ? UI(HINT_RULER_OFF) : UI(HINT_RULER_ON));
-            }
-            else if (id == IDM_CURSOR_WRAP)
-            {
-                CursorWrap_ResetState();
-                if (*flag)
-                    g_app.cfg.windowReveal = FALSE;
-            }
-            else if (id == IDM_WINDOW_REVEAL && *flag)
-            {
-                g_app.cfg.cursorWrap = FALSE;
-                CursorWrap_ResetState();
-            }
-            else if (id == IDM_CURSOR_HIDE || id == IDM_HIDE_ON_KEYBOARD ||
-                     id == IDM_HIDE_ON_IDLE)
-                CursorHide_Reset();
+            ApplyToggleFx(s_toggleDefs[i].fx, *flag);
         }
         Config_Save();
         return;

@@ -29,7 +29,7 @@ static const int s_vkOffsets[SLOT_COUNT] = {
     offsetof(Config, rulerHotkeyVk), offsetof(Config, markHotkeyVk),
     offsetof(Config, menuHotkeyVk)};
 
-#define CLIENT_W 400
+#define CLIENT_W 520
 #define CLIENT_H 302
 #define DLG_STYLE (WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU)
 #define DLG_EXSTYLE (WS_EX_DLGMODALFRAME | WS_EX_TOPMOST)
@@ -100,21 +100,21 @@ static LRESULT CALLBACK DlgProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         {
             int y = 20 + i * 36;
             MakeControl(hwnd, 0, L"STATIC", LangText(LANG_HOTKEY_AUTO + i), 0,
-                        16, y, 120, 18, LBL_NAME_BASE + i);
-            MakeControl(hwnd, 0, L"STATIC", L"", SS_LEFT, 140, y, 140, 18,
+                        16, y, 150, 18, LBL_NAME_BASE + i);
+            MakeControl(hwnd, 0, L"STATIC", L"", SS_LEFT, 176, y, 190, 18,
                         LBL_AUTO + i);
             MakeControl(hwnd, 0, L"BUTTON", UI(BTN_SET),
-                        WS_TABSTOP | BS_PUSHBUTTON, 290, y - 4, 80, 24,
+                        WS_TABSTOP | BS_PUSHBUTTON, 376, y - 4, 80, 24,
                         BTN_AUTO + i);
         }
 
-        MakeControl(hwnd, 0, L"STATIC", UI(HOTKEY_HINT), 0, 16, 204, 354, 32,
+        MakeControl(hwnd, 0, L"STATIC", UI(HOTKEY_HINT), 0, 16, 204, 474, 32,
                     LBL_HINT);
 
         MakeControl(hwnd, 0, L"BUTTON", UI(OK), WS_TABSTOP | BS_DEFPUSHBUTTON,
-                    180, 252, 80, 28, IDOK);
+                    280, 252, 80, 28, IDOK);
         MakeControl(hwnd, 0, L"BUTTON", UI(CANCEL), WS_TABSTOP | BS_PUSHBUTTON,
-                    270, 252, 80, 28, IDCANCEL);
+                    370, 252, 80, 28, IDCANCEL);
 
         RefreshLabels(hwnd);
         return 0;

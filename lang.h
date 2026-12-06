@@ -151,7 +151,7 @@
         L"Enter a valid value.\nInterval 50-60000, count 0-100000, hold 0-1000.") \
     X(DLG_TITLE, L"自动点击设置", L"Auto click settings") \
     X(HOTKEYS, L"快捷键设置", L"Hotkey settings") \
-    X(HOTKEY_AUTO, L"自动点击启停：", L"Auto click toggle:") \
+    X(HOTKEY_AUTO, L"自动点击启停：", L"Auto click:") \
     X(HOTKEY_LOCK, L"锁定跟随：", L"Lock follow:") \
     X(HOTKEY_RULER, L"屏幕标尺：", L"Screen ruler:") \
     X(HOTKEY_MARK, L"批注模式：", L"Annotation mode:") \
@@ -161,8 +161,20 @@
     X(HOTKEY_CONFLICT, L"该组合已被其他功能占用，请换一个组合。", \
         L"That combination is already used by another function. Choose another.") \
     X(ABOUT_TITLE, L"关于 CursorSet", L"About CursorSet") \
-    X(ABOUT_TEXT, L"鼠标增强工具：粒子、残影、十字线、荧光笔、聚光灯\r\n点击效果、鼠标字母、点击时间戳、坐标显示、速度线、自动点击\r\n标注绘制：画线、矩形、箭头、文字、撤销、清屏", \
-        L"Mouse tool: particles, cursor trail, crosshair, highlighter, spotlight\r\nClick FX, mouse letters, click timestamp, coordinates, speed lines, auto click\r\nAnnotations: lines, rectangles, arrows, text, undo and clear") \
+    X(ABOUT_TEXT, L"纯 Win32 鼠标增强工具，无运行时、无外部 DLL。\r\n" \
+        L"视觉：粒子（气泡/星星/心形/菱形/雪花/三角）、引力粒子、点击烟花、光标残影、十字线、荧光笔、聚光灯、呼吸光晕、速度线、按键可视化、边缘窗口回拉。\r\n" \
+        L"光标：晃动放大、边缘环绕、自动隐藏（键盘/闲置）、屏幕取色、双击 Ctrl 定位。\r\n" \
+        L"点击：自动点击（间隔/次数/按压/模式）、点击效果环、鼠标字母、点击时间戳、屏幕坐标。\r\n" \
+        L"标注：热键进入批注模式，左键拖画自由线/矩形/箭头；撤销、清屏、颜色/粗细、固定或渐隐；退出自动清屏。\r\n" \
+        L"屏幕标尺：拖拽测量像素距离。\r\n" \
+        L"所有功能从托盘菜单开关；五个全局热键可在「快捷键设置」中自定义。", \
+        L"Pure Win32 mouse enhancer: no runtime, no external DLL.\r\n" \
+        L"Visuals: particles (bubble/star/heart/diamond/snow/triangle), gravity, fireworks, cursor trail, crosshair, highlighter, spotlight, breath glow, speed lines, key visualization, edge window pull.\r\n" \
+        L"Cursor: shake to zoom, edge wrap, auto hide (keyboard/idle), color picker, double-Ctrl locate.\r\n" \
+        L"Click: auto click (interval/count/hold/pattern), click FX rings, mouse letters, click timestamp, screen coordinates.\r\n" \
+        L"Annotations: hotkey toggles annotation mode; drag to draw lines, rectangles and arrows; undo, clear, color/width, fixed or fading; screen clears on exit.\r\n" \
+        L"Screen ruler: drag to measure pixel distance.\r\n" \
+        L"All features are toggled from the tray menu; five global hotkeys are configurable in Hotkey settings.") \
     X(AUTO_STOPPED, L"自动点击已停止", L"Auto click stopped") \
     X(AUTO_STARTED, L"自动点击已开始", L"Auto click started") \
     X(START, L"开始", L"Start")
