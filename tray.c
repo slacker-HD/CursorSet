@@ -25,13 +25,19 @@ static UINT Checked(BOOL on)
     return MF_STRING | (on ? MF_CHECKED : 0);
 }
 
+static void InitNid(NOTIFYICONDATAW *nid)
+{
+    ZeroStruct(nid, sizeof(*nid));
+    /* sizeof() is the Vista+ layout on modern SDKs; XP only understands V2. */
+    nid->cbSize = NOTIFYICONDATA_V2_SIZE;
+    nid->hWnd = g_app.hwndMain;
+    nid->uID = TRAY_ID;
+}
+
 void Tray_Add(void)
 {
     NOTIFYICONDATAW nid;
-    ZeroStruct(&nid, sizeof(nid));
-    nid.cbSize = sizeof(nid);
-    nid.hWnd = g_app.hwndMain;
-    nid.uID = TRAY_ID;
+    InitNid(&nid);
     nid.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
     nid.uCallbackMessage = WM_APP_TRAY;
     g_app.hTrayOn = (HICON)LoadImageW(g_app.hInst, MAKEINTRESOURCEW(IDI_TRAY_ON), IMAGE_ICON, 16, 16, LR_DEFAULTCOLOR);
@@ -45,10 +51,7 @@ void Tray_Remove(void)
     NOTIFYICONDATAW nid;
     if (g_app.hwndMain == NULL)
         return;
-    ZeroStruct(&nid, sizeof(nid));
-    nid.cbSize = sizeof(nid);
-    nid.hWnd = g_app.hwndMain;
-    nid.uID = TRAY_ID;
+    InitNid(&nid);
     Shell_NotifyIconW(NIM_DELETE, &nid);
     if (g_app.hTrayOn != NULL)
         DestroyIcon(g_app.hTrayOn);

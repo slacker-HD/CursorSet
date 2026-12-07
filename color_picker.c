@@ -137,7 +137,9 @@ static void CopyHex(COLORREF color)
         if (OpenClipboard(NULL))
         {
             EmptyClipboard();
-            SetClipboardData(CF_TEXT, h);
+            /* On success the clipboard owns h; on failure we still do. */
+            if (!SetClipboardData(CF_TEXT, h))
+                GlobalFree(h);
             CloseClipboard();
             return;
         }

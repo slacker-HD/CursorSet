@@ -57,11 +57,32 @@ static BOOL RegisterOverlayClass(void)
     return TRUE;
 }
 
+static void Overlay_FailCleanup(void)
+{
+    if (g_app.hwndOverlay != NULL)
+    {
+        DestroyWindow(g_app.hwndOverlay);
+        g_app.hwndOverlay = NULL;
+    }
+    if (g_app.hdcMem != NULL && g_app.hOldBmp != NULL)
+        SelectObject(g_app.hdcMem, g_app.hOldBmp);
+    if (g_app.hDib != NULL)
+        DeleteObject(g_app.hDib);
+    if (g_app.hdcMem != NULL)
+        DeleteDC(g_app.hdcMem);
+    g_app.hOldBmp = NULL;
+    g_app.hDib = NULL;
+    g_app.bits = NULL;
+    g_app.hdcMem = NULL;
+    g_app.gdiFallback = FALSE;
+}
+
 BOOL Overlay_Create(void)
 {
     BITMAPINFO bi;
     int x, y, w, h;
     RECT rc;
+    BOOL gotWorkArea;
 
     if (!RegisterOverlayClass())
         return FALSE;
@@ -70,11 +91,30 @@ BOOL Overlay_Create(void)
     Ruler_Init();
     Marks_Init();
 
-    SystemParametersInfoW(0x0030, 0, &rc, 0);
-    x = rc.left;
-    y = rc.top;
-    w = rc.right - rc.left;
-    h = rc.bottom - rc.top;
+    ZeroStruct(&rc, sizeof(rc));
+    gotWorkArea = SystemParametersInfoW(SPI_GETWORKAREA, 0, &rc, 0) &&
+                  rc.right > rc.left && rc.bottom > rc.top;
+    if (gotWorkArea)
+    {
+        x = rc.left;
+        y = rc.top;
+        w = rc.right - rc.left;
+        h = rc.bottom - rc.top;
+    }
+    else
+    {
+        x = GetSystemMetrics(SM_XVIRTUALSCREEN);
+        y = GetSystemMetrics(SM_YVIRTUALSCREEN);
+        w = GetSystemMetrics(SM_CXVIRTUALSCREEN);
+        h = GetSystemMetrics(SM_CYVIRTUALSCREEN);
+        if (w <= 0 || h <= 0)
+        {
+            x = 0;
+            y = 0;
+            w = GetSystemMetrics(SM_CXSCREEN);
+            h = GetSystemMetrics(SM_CYSCREEN);
+        }
+    }
     if (w <= 0 || h <= 0)
         return FALSE;
 
@@ -91,7 +131,10 @@ BOOL Overlay_Create(void)
 
     g_app.hdcMem = CreateCompatibleDC(NULL);
     if (g_app.hdcMem == NULL)
+    {
+        Overlay_FailCleanup();
         return FALSE;
+    }
 
     ZeroStruct(&bi, sizeof(bi));
     bi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
@@ -103,8 +146,16 @@ BOOL Overlay_Create(void)
 
     g_app.hDib = CreateDIBSection(g_app.hdcMem, &bi, DIB_RGB_COLORS, (void **)&g_app.bits, NULL, 0);
     if (g_app.hDib == NULL)
+    {
+        Overlay_FailCleanup();
         return FALSE;
+    }
     g_app.hOldBmp = (HBITMAP)SelectObject(g_app.hdcMem, g_app.hDib);
+    if (g_app.hOldBmp == NULL)
+    {
+        Overlay_FailCleanup();
+        return FALSE;
+    }
     ShowWindow(g_app.hwndOverlay, SW_SHOWNOACTIVATE);
     return TRUE;
 }

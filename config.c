@@ -13,8 +13,24 @@ static WCHAR *g_iniWritePath;  /* points to g_iniPath or g_iniTmpPath */
 static void BuildPath(void)
 {
     WCHAR dir[MAX_PATH];
-    GetModuleFileNameW(NULL, g_iniPath, MAX_PATH);
-    WcsGetDir(g_iniPath, dir, MAX_PATH);
+    DWORD n = GetModuleFileNameW(NULL, g_iniPath, MAX_PATH);
+    int len;
+    if (n == 0 || n >= MAX_PATH)
+    {
+        if (GetCurrentDirectoryW(MAX_PATH, dir) == 0)
+            dir[0] = 0;
+        len = WcsLen(dir);
+        if (len > 0 && len + 2 <= MAX_PATH &&
+            dir[len - 1] != L'\\' && dir[len - 1] != L'/')
+        {
+            dir[len] = L'\\';
+            dir[len + 1] = 0;
+        }
+    }
+    else
+    {
+        WcsGetDir(g_iniPath, dir, MAX_PATH);
+    }
     WcsCpy(g_iniPath, dir);
     WcsCat(g_iniPath, L"cursorset.ini");
     WcsCpy(g_iniTmpPath, dir);

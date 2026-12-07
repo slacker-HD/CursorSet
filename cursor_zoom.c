@@ -12,7 +12,21 @@ static BOOL s_alphaFromMask = FALSE;  /* DrawIconEx gave no alpha; use AND mask 
 
 static void RecoveryPath(WCHAR *out, int len)
 {
-    GetTempPathW((DWORD)len, out);
+    DWORD n;
+    DWORD suffix;
+    if (len <= 0)
+        return;
+    out[0] = 0;
+    n = GetTempPathW((DWORD)len, out);
+    suffix = (DWORD)WcsLen(RECOVER_FILE);
+    if (n == 0 || n >= (DWORD)len || n + suffix >= (DWORD)len)
+    {
+        if (suffix + 1 <= (DWORD)len)
+            WcsCpy(out, RECOVER_FILE);
+        else
+            out[0] = 0;
+        return;
+    }
     WcsCat(out, RECOVER_FILE);
 }
 
@@ -102,13 +116,15 @@ BYTE *Render_CursorPixels(HICON hIcon, int *outW, int *outH, int *hotX, int *hot
     if (ii.hbmMask == NULL)
         goto done;
 
-    GetObject(ii.hbmMask, sizeof(bm), &bm);
+    if (GetObject(ii.hbmMask, sizeof(bm), &bm) != (int)sizeof(bm))
+        goto done;
     w = bm.bmWidth;
     maskH = bm.bmHeight;
     if (ii.hbmColor != NULL)
     {
         BITMAP cb;
-        GetObject(ii.hbmColor, sizeof(cb), &cb);
+        if (GetObject(ii.hbmColor, sizeof(cb), &cb) != (int)sizeof(cb))
+            goto done;
         h = cb.bmHeight;
     }
     else
@@ -123,8 +139,13 @@ BYTE *Render_CursorPixels(HICON hIcon, int *outW, int *outH, int *hotX, int *hot
     /* High-DPI 1bpp masks may not be DWORD-aligned; trust the bitmap stride. */
     stride = bm.bmWidthBytes;
     maskBits = (BYTE *)HeapAlloc(GetProcessHeap(), 0, stride * maskH);
-    if (maskBits != NULL)
-        GetBitmapBits(ii.hbmMask, stride * maskH, maskBits);
+    if (maskBits != NULL &&
+        GetBitmapBits(ii.hbmMask, stride * maskH, maskBits) == 0)
+    {
+        /* Uninitialised mask bytes must never feed the alpha fallback. */
+        HeapFree(GetProcessHeap(), 0, maskBits);
+        maskBits = NULL;
+    }
 
     ZeroStruct(&bi, sizeof(bi));
     bi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);

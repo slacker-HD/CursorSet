@@ -10,7 +10,8 @@ void Status_Balloon(const WCHAR *text)
     if (g_app.hwndMain == NULL)
         return;
     ZeroStruct(&nid, sizeof(nid));
-    nid.cbSize = sizeof(nid);
+    /* Keep the XP-compatible layout; NIF_INFO exists in V2 already. */
+    nid.cbSize = NOTIFYICONDATA_V2_SIZE;
     nid.hWnd = g_app.hwndMain;
     nid.uID = TRAY_ID;
     nid.uFlags = NIF_INFO;

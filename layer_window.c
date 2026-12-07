@@ -123,6 +123,11 @@ BOOL Layer_Ensure(LayerWin *win, int w, int h)
         return FALSE;
     }
     win->oldBmp = SelectObject(win->hdc, win->dib);
+    if (win->oldBmp == NULL)
+    {
+        Layer_Destroy(win);
+        return FALSE;
+    }
     win->w = w;
     win->h = h;
     win->used = TRUE;
