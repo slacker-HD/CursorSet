@@ -31,7 +31,7 @@ typedef struct
 } TrailPoint;
 
 /* --- Layered windows -------------------------------------------------- */
-static LayerWin s_hLine, s_vLine, s_highlight, s_glow;
+static LayerWin s_hLine, s_vLine, s_highlight;
 static LayerWin s_clickFx[MAX_CLICK_FX];
 static LayerWin s_near;
 static LayerWin s_trailWins[TRAIL_MAX];
@@ -44,15 +44,13 @@ static int s_spotLastX = -1, s_spotLastY = -1;
 static DWORD s_fullLastTick = 0;
 static DWORD s_lastKeyStamp = 0;
 
-/* --- Crosshair / highlighter / breath glow caches --------------------- */
+/* --- Crosshair / highlighter caches ----------------------------------- */
 static int s_crossX = -1, s_crossY = -1, s_crossW = -1, s_crossH = -1;
 static int s_crossScreenX = -1, s_crossScreenY = -1;
 static int s_crossGap = -1, s_crossLead = -1;
 static COLORREF s_crossColor = (COLORREF)-1;
-static int s_hlX = -1, s_hlY = -1, s_hlR = -1;
+static int s_hlX = -1, s_hlY = -1, s_hlR = -1, s_hlPeakA = -1;
 static COLORREF s_hlColor = (COLORREF)-1;
-static int s_glowX = -1, s_glowY = -1, s_glowR = -1;
-static COLORREF s_glowColor = (COLORREF)-1;
 
 /* --- Text overlays: click timestamp + live coordinates --------------- */
 static TextLabel s_timeMark;
@@ -171,7 +169,7 @@ static void UpdateCrosshair(void)
     s_crossColor = color;
 }
 
-/* Radial-gradient disc used by both the highlighter and the breath glow.
+/* Radial-gradient disc used by the highlighter in both fixed and breathing modes.
  * The window is sized to the radius plus a 2px margin on each side. */
 static void DrawGlowDisc(LayerWin *win, int r, COLORREF color, int peakA,
                          int cx, int cy)
@@ -198,26 +196,43 @@ static void DrawGlowDisc(LayerWin *win, int r, COLORREF color, int peakA,
 
 static void UpdateHighlighter(void)
 {
-    int r, fx, fy;
+    int r, fx, fy, peakA;
     COLORREF color;
     if (!g_app.cfg.highlighter)
     {
         if (s_highlight.used) Layer_Destroy(&s_highlight);
         s_hlX = -1;
+        s_hlPeakA = -1;
         return;
     }
-    r = EffectScale(HL_R);
     color = g_palette[g_app.cfg.highlighterColor];
-    fx = EffectFocusX();
-    fy = EffectFocusY();
+    if (g_app.cfg.highlighterBreath)
+    {
+        /* Slow breath: radius and brightness ease in/out over ~2.4s. */
+        int phase = (int)(GetTickCount() % 2400) / 50;
+        if (phase > 24)
+            phase = 48 - phase;
+        r = EffectScale(40) + (EffectScale(12) * phase) / 24;
+        peakA = 110;
+        fx = g_app.cursorX;
+        fy = g_app.cursorY;
+    }
+    else
+    {
+        r = EffectScale(HL_R);
+        peakA = 70;
+        fx = EffectFocusX();
+        fy = EffectFocusY();
+    }
     if (s_highlight.used &&
         s_hlX == fx && s_hlY == fy &&
-        s_hlR == r && s_hlColor == color)
+        s_hlR == r && s_hlPeakA == peakA && s_hlColor == color)
         return;
-    DrawGlowDisc(&s_highlight, r, color, 70, fx, fy);
+    DrawGlowDisc(&s_highlight, r, color, peakA, fx, fy);
     s_hlX = fx;
     s_hlY = fy;
     s_hlR = r;
+    s_hlPeakA = peakA;
     s_hlColor = color;
 }
 
@@ -240,35 +255,6 @@ static void UpdateClickFx(void)
         Render_ClickEffectOne(i, half, half);
         Layer_Present(win, e->x - half, e->y - half);
     }
-}
-
-static void UpdateBreathGlow(void)
-{
-    int r, phase;
-    DWORD now;
-    COLORREF color;
-    if (!g_app.cfg.breathGlow)
-    {
-        if (s_glow.used) Layer_Destroy(&s_glow);
-        s_glowX = -1;
-        s_glowColor = (COLORREF)-1;
-        return;
-    }
-    now = GetTickCount();
-    /* Slow breath: radius and brightness ease in/out over ~2.4s. */
-    phase = (int)(now % 2400) / 50;  /* 48 steps for the full cycle */
-    if (phase > 24)
-        phase = 48 - phase;
-    r = EffectScale(40) + (EffectScale(12) * phase) / 24;
-    color = g_palette[g_app.cfg.glowColor];
-    if (s_glow.used && s_glowX == g_app.cursorX && s_glowY == g_app.cursorY &&
-        s_glowR == r && s_glowColor == color)
-        return;
-    DrawGlowDisc(&s_glow, r, color, 110, g_app.cursorX, g_app.cursorY);
-    s_glowX = g_app.cursorX;
-    s_glowY = g_app.cursorY;
-    s_glowR = r;
-    s_glowColor = color;
 }
 
 static void UpdateNearEffects(void)
@@ -642,7 +628,6 @@ void EffectWindows_Update(void)
     Trail_Poll(now);
     UpdateCrosshair();
     UpdateHighlighter();
-    UpdateBreathGlow();
     UpdateClickFx();
     UpdateNearEffects();
     UpdateFullscreenEffects();
@@ -666,7 +651,6 @@ void EffectWindows_Destroy(void)
     if (s_hLine.used) Layer_Destroy(&s_hLine);
     if (s_vLine.used) Layer_Destroy(&s_vLine);
     if (s_highlight.used) Layer_Destroy(&s_highlight);
-    if (s_glow.used) Layer_Destroy(&s_glow);
     for (i = 0; i < MAX_CLICK_FX; i++)
         if (s_clickFx[i].used) Layer_Destroy(&s_clickFx[i]);
     for (i = 0; i < TRAIL_MAX; i++)

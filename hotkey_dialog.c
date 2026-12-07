@@ -37,6 +37,8 @@ static const int s_vkOffsets[SLOT_COUNT] = {
 static BOOL s_classRegistered = FALSE;
 static int s_captureSlot = -1;
 static DWORD s_captureEnd = 0;
+static int s_oldMods[SLOT_COUNT];
+static int s_oldVks[SLOT_COUNT];
 
 static int *SlotMod(int slot)
 {
@@ -46,6 +48,26 @@ static int *SlotMod(int slot)
 static int *SlotVk(int slot)
 {
     return (int *)((BYTE *)&g_app.cfg + s_vkOffsets[slot]);
+}
+
+static void SnapshotHotkeys(void)
+{
+    int i;
+    for (i = 0; i < SLOT_COUNT; i++)
+    {
+        s_oldMods[i] = *SlotMod(i);
+        s_oldVks[i] = *SlotVk(i);
+    }
+}
+
+static void RestoreHotkeys(void)
+{
+    int i;
+    for (i = 0; i < SLOT_COUNT; i++)
+    {
+        *SlotMod(i) = s_oldMods[i];
+        *SlotVk(i) = s_oldVks[i];
+    }
 }
 
 static BOOL IsModifierVk(int vk)
@@ -96,6 +118,7 @@ static LRESULT CALLBACK DlgProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
     switch (msg)
     {
     case WM_CREATE:
+        SnapshotHotkeys();
         for (i = 0; i < SLOT_COUNT; i++)
         {
             int y = 20 + i * 36;
@@ -134,7 +157,6 @@ static LRESULT CALLBACK DlgProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         {
             *SlotMod(s_captureSlot) = 0;
             *SlotVk(s_captureSlot) = 0;
-            Config_Save();
             StopCapture();
             RefreshLabels(hwnd);
             return 0;
@@ -162,7 +184,6 @@ static LRESULT CALLBACK DlgProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         }
         *SlotMod(s_captureSlot) = mod;
         *SlotVk(s_captureSlot) = vk;
-        Config_Save();
         StopCapture();
         RefreshLabels(hwnd);
         return 0;
@@ -184,8 +205,16 @@ static LRESULT CALLBACK DlgProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
             SetFocus(hwnd);
             return 0;
         }
-        if (btn == IDOK || btn == IDCANCEL)
+        if (btn == IDOK)
         {
+            StopCapture();
+            Config_Save();
+            DestroyWindow(hwnd);
+            return 0;
+        }
+        if (btn == IDCANCEL)
+        {
+            RestoreHotkeys();
             StopCapture();
             DestroyWindow(hwnd);
             return 0;
@@ -193,6 +222,7 @@ static LRESULT CALLBACK DlgProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         break;
 
     case WM_CLOSE:
+        RestoreHotkeys();
         StopCapture();
         DestroyWindow(hwnd);
         return 0;

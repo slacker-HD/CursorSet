@@ -61,16 +61,14 @@ static const int g_colorBases[] = {
     IDM_CROSS_COLOR_BASE, IDM_HIGH_COLOR_BASE, IDM_LEFT_COLOR_BASE,
     IDM_RIGHT_COLOR_BASE, IDM_MIDDLE_COLOR_BASE, IDM_WHEELUP_COLOR_BASE,
     IDM_WHEELDN_COLOR_BASE, IDM_DRAG_COLOR_BASE, IDM_DOUBLE_COLOR_BASE,
-    IDM_LONG_COLOR_BASE, IDM_GLOW_COLOR_BASE, IDM_SPEED_COLOR_BASE,
-    IDM_MARK_COLOR_BASE};
+    IDM_LONG_COLOR_BASE, IDM_SPEED_COLOR_BASE, IDM_MARK_COLOR_BASE};
 static const int g_colorOffsets[] = {
     offsetof(Config, crosshairColor), offsetof(Config, highlighterColor),
     offsetof(Config, clickLeftColor), offsetof(Config, clickRightColor),
     offsetof(Config, clickMiddleColor), offsetof(Config, wheelUpColor),
     offsetof(Config, wheelDownColor), offsetof(Config, dragColor),
     offsetof(Config, doubleColor), offsetof(Config, longColor),
-    offsetof(Config, glowColor), offsetof(Config, speedColor),
-    offsetof(Config, markColor)};
+    offsetof(Config, speedColor), offsetof(Config, markColor)};
 #define COLOR_TARGET_COUNT ((int)(sizeof(g_colorBases) / sizeof(g_colorBases[0])))
 
 static int *ColorSetting(int target)
@@ -136,7 +134,7 @@ static const ToggleDef s_toggleDefs[] = {
     {IDM_TIME_MARK, offsetof(Config, timeMark), FX_TIME},
     {IDM_COORD_DISPLAY, offsetof(Config, coordDisplay), FX_NONE},
     {IDM_RULER, offsetof(Config, screenRuler), FX_RULER},
-    {IDM_BREATH_GLOW, offsetof(Config, breathGlow), FX_NONE},
+    {IDM_HIGHLIGHTER_BREATH, offsetof(Config, highlighterBreath), FX_NONE},
     {IDM_SPEED_LINES, offsetof(Config, speedLines), FX_NONE},
     {IDM_GRAVITY, offsetof(Config, gravityOn), FX_GRAVITY},
     {IDM_MARK_FADE, offsetof(Config, markFade), FX_NONE}};
@@ -315,7 +313,18 @@ void Tray_ShowMenu(void)
     AppendMenuW(sub, Checked(g_app.cfg.shape == SHAPE_ALL), IDM_SHAPE_ALL, UI(ALL_SHAPES));
     AppendMenuW(group, MF_POPUP, (UINT_PTR)sub, UI(SHAPE));
 
-    AppendEnumMenu(group, LANG_COLOR, s_colorIds, s_colorLangs, 5, g_app.cfg.color);
+    /* Keep the "multi color" special entry visually separated, like the
+     * "all shapes" entry in the shape submenu above. */
+    sub = CreateMenu();
+    for (i = 0; i < (int)COL_MULTI; i++)
+        AppendMenuW(sub,
+                    Checked(g_app.cfg.color == i || g_app.cfg.color == COL_MULTI),
+                    s_colorIds[i], LangText(s_colorLangs[i]));
+    AppendMenuW(sub, MF_SEPARATOR, 0, NULL);
+    AppendMenuW(sub, Checked(g_app.cfg.color == COL_MULTI), s_colorIds[COL_MULTI],
+                LangText(s_colorLangs[COL_MULTI]));
+    AppendMenuW(group, MF_POPUP, (UINT_PTR)sub, LangText(LANG_COLOR));
+
     AppendEnumMenu(group, LANG_SIZE, s_sizeIds, s_sizeLangs, 3, g_app.cfg.size);
     AppendEnumMenu(group, LANG_COUNT, s_countIds, s_countLangs, 3, g_app.cfg.count);
 
@@ -325,15 +334,11 @@ void Tray_ShowMenu(void)
     AppendEnumMenu(group, LANG_TRAIL_LEN, s_trailLenIds, s_trailLenLangs, 3,
                    g_app.cfg.cursorTrailLen);
 
-    group = AppendGroup(menu, UI(BREATH_GLOW), TRUE);
-    AppendMenuW(group, Checked(g_app.cfg.breathGlow), IDM_BREATH_GLOW, UI(BREATH_GLOW_ON));
-    AppendColorMenu(group, 10);
-
     group = AppendGroup(menu, UI(SPEED_LINES), TRUE);
     AppendMenuW(group, Checked(g_app.cfg.speedLines), IDM_SPEED_LINES, UI(SPEED_LINES_ON));
     AppendEnumMenu(group, LANG_SPEED_LEN, s_speedLenIds, s_trailLenLangs, 3,
                    g_app.cfg.speedLen);
-    AppendColorMenu(group, 11);
+    AppendColorMenu(group, 10);
 
     group = AppendGroup(menu, UI(CROSSHAIR), TRUE);
     AppendMenuW(group, Checked(g_app.cfg.crosshair), IDM_CROSSHAIR, UI(CROSSHAIR_ON));
@@ -344,6 +349,8 @@ void Tray_ShowMenu(void)
 
     group = AppendGroup(menu, UI(HIGHLIGHTER), TRUE);
     AppendMenuW(group, Checked(g_app.cfg.highlighter), IDM_HIGHLIGHTER, UI(HIGHLIGHTER_ON));
+    AppendMenuW(group, Checked(g_app.cfg.highlighterBreath), IDM_HIGHLIGHTER_BREATH,
+                UI(HIGHLIGHTER_BREATH));
     AppendMenuW(group, MF_SEPARATOR, 0, NULL);
     AppendColorMenu(group, 1);
 

@@ -95,7 +95,6 @@ typedef struct
     int cursorTrailLen;
     BOOL clickFirework;
     int fireworkColor;   /* -1 = multi-color, 0..7 = palette index */
-    BOOL breathGlow;
     BOOL speedLines;
     int speedColor;
     SpeedLenMode speedLen;
@@ -106,6 +105,7 @@ typedef struct
     BOOL coordDisplay;      /* live cursor coordinates */
     BOOL screenRuler;       /* drag-to-measure ruler */
     BOOL highlighter;
+    BOOL highlighterBreath;
     BOOL clickFx;
     BOOL clickText;
     BOOL spotlight;
@@ -141,7 +141,6 @@ typedef struct
     BOOL markFade;
     int crosshairColor;
     int highlighterColor;
-    int glowColor;
     int clickLeftColor;
     int clickRightColor;
     int clickMiddleColor;

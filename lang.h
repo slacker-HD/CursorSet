@@ -21,7 +21,6 @@
     X(TARGET_DRAG, L"拖拽颜色", L"Drag color") \
     X(TARGET_DOUBLE, L"双击颜色", L"Double click color") \
     X(TARGET_LONG, L"长按颜色", L"Long press color") \
-    X(TARGET_GLOW, L"光晕颜色", L"Glow color") \
     X(TARGET_SPEED, L"速度线颜色", L"Speed line color") \
     X(TARGET_MARK, L"标注颜色", L"Annotation color") \
     X(QUICK_SHAKE, L"快速晃动放大指针", L"Shake to locate pointer") \
@@ -114,8 +113,7 @@
     X(CLICK_FIREWORK, L"点击烟花", L"Click fireworks") \
     X(CLICK_FIREWORK_ON, L"启用点击烟花", L"Enable click fireworks") \
     X(FIREWORK_COLOR, L"烟花颜色", L"Firework color") \
-    X(BREATH_GLOW, L"呼吸光晕", L"Breathing glow") \
-    X(BREATH_GLOW_ON, L"启用呼吸光晕", L"Enable breathing glow") \
+    X(HIGHLIGHTER_BREATH, L"呼吸", L"Breathing") \
     X(SPEED_LINES, L"速度线", L"Speed lines") \
     X(SPEED_LINES_ON, L"启用速度线", L"Enable speed lines") \
     X(SPEED_LEN, L"速度线长度", L"Speed line length") \
@@ -162,14 +160,14 @@
         L"That combination is already used by another function. Choose another.") \
     X(ABOUT_TITLE, L"关于 CursorSet", L"About CursorSet") \
     X(ABOUT_TEXT, L"纯 Win32 鼠标增强工具，无运行时、无外部 DLL。\r\n" \
-        L"视觉：粒子（气泡/星星/心形/菱形/雪花/三角）、引力粒子、点击烟花、光标残影、十字线、荧光笔、聚光灯、呼吸光晕、速度线、按键可视化、边缘窗口回拉。\r\n" \
+        L"视觉：粒子（气泡/星星/心形/菱形/雪花/三角）、引力粒子、点击烟花、光标残影、十字线、荧光笔（含呼吸模式）、聚光灯、速度线、按键可视化、边缘窗口回拉。\r\n" \
         L"光标：晃动放大、边缘环绕、自动隐藏（键盘/闲置）、屏幕取色、双击 Ctrl 定位。\r\n" \
         L"点击：自动点击（间隔/次数/按压/模式）、点击效果环、鼠标字母、点击时间戳、屏幕坐标。\r\n" \
         L"标注：热键进入批注模式，左键拖画自由线/矩形/箭头；撤销、清屏、颜色/粗细、固定或渐隐；退出自动清屏。\r\n" \
         L"屏幕标尺：拖拽测量像素距离。\r\n" \
         L"所有功能从托盘菜单开关；五个全局热键可在「快捷键设置」中自定义。", \
         L"Pure Win32 mouse enhancer: no runtime, no external DLL.\r\n" \
-        L"Visuals: particles (bubble/star/heart/diamond/snow/triangle), gravity, fireworks, cursor trail, crosshair, highlighter, spotlight, breath glow, speed lines, key visualization, edge window pull.\r\n" \
+        L"Visuals: particles (bubble/star/heart/diamond/snow/triangle), gravity, fireworks, cursor trail, crosshair, highlighter (with breathing mode), spotlight, speed lines, key visualization, edge window pull.\r\n" \
         L"Cursor: shake to zoom, edge wrap, auto hide (keyboard/idle), color picker, double-Ctrl locate.\r\n" \
         L"Click: auto click (interval/count/hold/pattern), click FX rings, mouse letters, click timestamp, screen coordinates.\r\n" \
         L"Annotations: hotkey toggles annotation mode; drag to draw lines, rectangles and arrows; undo, clear, color/width, fixed or fading; screen clears on exit.\r\n" \

@@ -54,7 +54,6 @@ void Config_Init(void)
     g_app.cfg.cursorTrailLen = 1;
     g_app.cfg.clickFirework = TRUE;
     g_app.cfg.fireworkColor = -1;
-    g_app.cfg.breathGlow = FALSE;
     g_app.cfg.speedLines = FALSE;
     g_app.cfg.speedColor = PAL_CYAN;
     g_app.cfg.speedLen = SPEED_NORMAL;
@@ -64,6 +63,7 @@ void Config_Init(void)
     g_app.cfg.coordDisplay = FALSE;
     g_app.cfg.screenRuler = FALSE;
     g_app.cfg.highlighter = FALSE;
+    g_app.cfg.highlighterBreath = FALSE;
     g_app.cfg.clickFx = TRUE;
     g_app.cfg.spotlight = FALSE;
     g_app.cfg.locateCtrl = TRUE;
@@ -95,7 +95,6 @@ void Config_Init(void)
     g_app.cfg.markFade = FALSE;
     g_app.cfg.crosshairColor = PAL_WHITE;
     g_app.cfg.highlighterColor = PAL_YELLOW;
-    g_app.cfg.glowColor = PAL_CYAN;
     g_app.cfg.clickLeftColor = PAL_RED;
     g_app.cfg.clickRightColor = PAL_GREEN;
     g_app.cfg.clickMiddleColor = PAL_CYAN;
@@ -131,7 +130,7 @@ static const ScalarCfg g_boolCfg[] = {
     {L"ShakeZoom", TRUE, offsetof(Config, shakeZoom)},
     {L"CursorTrail", TRUE, offsetof(Config, cursorTrail)},
     {L"ClickFirework", TRUE, offsetof(Config, clickFirework)},
-    {L"BreathGlow", FALSE, offsetof(Config, breathGlow)},
+    {L"HighlighterBreath", FALSE, offsetof(Config, highlighterBreath)},
     {L"SpeedLines", FALSE, offsetof(Config, speedLines)},
     {L"Crosshair", FALSE, offsetof(Config, crosshair)},
     {L"CrosshairOnPress", FALSE, offsetof(Config, crosshairOnPress)},
@@ -156,7 +155,6 @@ static const ScalarCfg g_boolCfg[] = {
 static const ScalarCfg g_colorCfg[] = {
     {L"CrosshairColor", PAL_WHITE, offsetof(Config, crosshairColor)},
     {L"HighlighterColor", PAL_YELLOW, offsetof(Config, highlighterColor)},
-    {L"GlowColor", PAL_CYAN, offsetof(Config, glowColor)},
     {L"SpeedColor", PAL_CYAN, offsetof(Config, speedColor)},
     {L"ClickLeftColor", PAL_RED, offsetof(Config, clickLeftColor)},
     {L"ClickRightColor", PAL_GREEN, offsetof(Config, clickRightColor)},
@@ -251,6 +249,8 @@ void Config_Load(void)
     WritePrivateProfileStringW(INI_SECTION, L"System", NULL, g_iniPath);
     WritePrivateProfileStringW(INI_SECTION, L"Star", NULL, g_iniPath);
     WritePrivateProfileStringW(INI_SECTION, L"ColorPicker", NULL, g_iniPath);
+    WritePrivateProfileStringW(INI_SECTION, L"BreathGlow", NULL, g_iniPath);
+    WritePrivateProfileStringW(INI_SECTION, L"GlowColor", NULL, g_iniPath);
 }
 
 static void WriteAllSettings(void)
