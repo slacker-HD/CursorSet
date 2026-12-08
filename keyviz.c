@@ -140,7 +140,7 @@ void KeyViz_PanelOrigin(int *x, int *y)
 
     pt.x = g_app.cursorX;
     pt.y = g_app.cursorY;
-    mon = MonitorFromPoint(pt, MONITOR_DEFAULTTOPRIMARY);
+    mon = MonitorFromPoint(pt, MONITOR_DEFAULTTONEAREST);
     ZeroStruct(&mi, sizeof(mi));
     mi.cbSize = sizeof(mi);
     if (mon != NULL && GetMonitorInfoW(mon, &mi))

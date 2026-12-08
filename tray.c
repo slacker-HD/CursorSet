@@ -435,10 +435,26 @@ void Tray_ShowMenu(void)
         ShowWindow(g_app.hwndOverlay, SW_HIDE);
     {
         UINT flags = TPM_RIGHTBUTTON | TPM_RETURNCMD;
-        if (pt.y > GetSystemMetrics(SM_CYSCREEN) / 2)
-            flags |= TPM_BOTTOMALIGN;
-        if (pt.x > GetSystemMetrics(SM_CXSCREEN) / 2)
-            flags |= TPM_RIGHTALIGN;
+        MONITORINFO mi;
+        HMONITOR mon = MonitorFromPoint(pt, MONITOR_DEFAULTTONEAREST);
+        ZeroStruct(&mi, sizeof(mi));
+        mi.cbSize = sizeof(mi);
+        if (mon != NULL && GetMonitorInfoW(mon, &mi))
+        {
+            if (pt.y > (mi.rcWork.top + mi.rcWork.bottom) / 2)
+                flags |= TPM_BOTTOMALIGN;
+            if (pt.x > (mi.rcWork.left + mi.rcWork.right) / 2)
+                flags |= TPM_RIGHTALIGN;
+        }
+        else
+        {
+            if (pt.y > GetSystemMetrics(SM_YVIRTUALSCREEN) +
+                       GetSystemMetrics(SM_CYVIRTUALSCREEN) / 2)
+                flags |= TPM_BOTTOMALIGN;
+            if (pt.x > GetSystemMetrics(SM_XVIRTUALSCREEN) +
+                       GetSystemMetrics(SM_CXVIRTUALSCREEN) / 2)
+                flags |= TPM_RIGHTALIGN;
+        }
         cmd = (int)TrackPopupMenu(menu, flags, pt.x, pt.y, 0, g_app.hwndMain, NULL);
     }
     if (g_app.hwndOverlay != NULL)

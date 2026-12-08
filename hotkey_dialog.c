@@ -261,12 +261,7 @@ void Hotkeys_ShowOptions(void)
     AdjustWindowRectEx(&rc, DLG_STYLE, FALSE, DLG_EXSTYLE);
     w = rc.right - rc.left;
     h = rc.bottom - rc.top;
-    x = (GetSystemMetrics(SM_CXSCREEN) - w) / 2;
-    y = (GetSystemMetrics(SM_CYSCREEN) - h) / 2;
-    if (x < 0)
-        x = 0;
-    if (y < 0)
-        y = 0;
+    CenterWindowOnCursor(w, h, &x, &y);
 
     g_app.modalOpen = TRUE;
     hwnd = CreateWindowExW(DLG_EXSTYLE, L"CursorSetHotkeyDlg", UI(HOTKEYS),

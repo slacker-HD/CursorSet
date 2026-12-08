@@ -186,6 +186,35 @@ int IntAbs(int v)
 }
 
 /* Dialogs all build their child controls with the same font/setup. */
+void CenterWindowOnCursor(int w, int h, int *x, int *y)
+{
+    POINT pt;
+    MONITORINFO mi;
+    HMONITOR mon;
+    GetCursorPos(&pt);
+    mon = MonitorFromPoint(pt, MONITOR_DEFAULTTONEAREST);
+    ZeroStruct(&mi, sizeof(mi));
+    mi.cbSize = sizeof(mi);
+    if (mon != NULL && GetMonitorInfoW(mon, &mi))
+    {
+        *x = mi.rcWork.left + (mi.rcWork.right - mi.rcWork.left - w) / 2;
+        *y = mi.rcWork.top + (mi.rcWork.bottom - mi.rcWork.top - h) / 2;
+        if (*x < mi.rcWork.left) *x = mi.rcWork.left;
+        if (*y < mi.rcWork.top) *y = mi.rcWork.top;
+    }
+    else
+    {
+        int vx = GetSystemMetrics(SM_XVIRTUALSCREEN);
+        int vy = GetSystemMetrics(SM_YVIRTUALSCREEN);
+        int vw = GetSystemMetrics(SM_CXVIRTUALSCREEN);
+        int vh = GetSystemMetrics(SM_CYVIRTUALSCREEN);
+        *x = vx + (vw - w) / 2;
+        *y = vy + (vh - h) / 2;
+        if (*x < vx) *x = vx;
+        if (*y < vy) *y = vy;
+    }
+}
+
 HWND MakeControl(HWND parent, DWORD exStyle, const WCHAR *cls,
                  const WCHAR *text, DWORD style,
                  int x, int y, int w, int h, int id)

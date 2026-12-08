@@ -639,7 +639,12 @@ static void UpdateFullscreenEffects(void)
     if (keyOn)
         Render_KeyViz();
     if (markOn)
+    {
+        /* Marks are stored in virtual-screen coordinates. */
+        Render_SetOffset(g_app.screenX, g_app.screenY);
         Marks_Render();
+        Render_SetOffset(0, 0);
+    }
     EndFullscreenRender();
     s_lastKeyStamp = keyOn ? stamp : 0;
     s_fullVisible = TRUE;

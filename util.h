@@ -17,6 +17,7 @@ int  EffectScale(int value);
 int  EffectDpi(void);
 void EffectDpi_Reset(void);
 int  IntAbs(int v);
+void CenterWindowOnCursor(int w, int h, int *x, int *y);
 HWND MakeControl(HWND parent, DWORD exStyle, const WCHAR *cls,
                  const WCHAR *text, DWORD style,
                  int x, int y, int w, int h, int id);

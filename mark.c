@@ -341,8 +341,8 @@ static void DrawArrow(const Mark *m, int radius,
     uy = dy * 100 / len;
     px = -uy;
     py = ux;
-    head = 14 + (m->width <= 0 ? 0 : (m->width == 1 ? 4 : 8));
-    half = 7 + (m->width <= 0 ? 0 : (m->width == 1 ? 2 : 4));
+    head = EffectScale(14 + (m->width <= 0 ? 0 : (m->width == 1 ? 4 : 8)));
+    half = EffectScale(7 + (m->width <= 0 ? 0 : (m->width == 1 ? 2 : 4)));
     bx = m->x1 - ux * head / 100;
     by = m->y1 - uy * head / 100;
     wx = px * half / 100;
@@ -369,7 +369,7 @@ void Marks_Render(void)
         r = (int)GetRValue(color);
         g = (int)GetGValue(color);
         b = (int)GetBValue(color);
-        radius = (m->width <= 0) ? 0 : (m->width >= 2) ? 2 : 1;
+        radius = (m->width <= 0) ? 0 : EffectScale(m->width >= 2 ? 2 : 1);
         if (m->kind == MARK_TOOL_RECT)
             DrawRect(m, radius, r, g, b, alpha);
         else if (m->kind == MARK_TOOL_ARROW)
