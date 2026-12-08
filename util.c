@@ -39,6 +39,12 @@ static int EffectDpiAtCursor(void)
     return s_dpi;
 }
 
+int EffectDpi(void)
+{
+    int dpi = EffectDpiAtCursor();
+    return dpi > 0 ? dpi : 96;
+}
+
 void EffectDpi_Reset(void)
 {
     s_dpiMon = (HMONITOR)-1;

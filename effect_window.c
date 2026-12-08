@@ -66,6 +66,7 @@ static int s_trailCount = 0;
 static HCURSOR s_trailCursor = NULL;
 static BYTE *s_trailBits = NULL;
 static int s_trailW = 0, s_trailH = 0, s_trailHotX = 0, s_trailHotY = 0;
+static int s_trailDpi = 0;
 static const int s_trailCounts[3] = {6, 10, 16};
 /* Trail sampling must track the animation tick rate: on XP the tick is
  * slowed to ~50ms, so sampling at a fixed 40ms makes old points expire too
@@ -170,14 +171,18 @@ static void UpdateCrosshair(void)
 }
 
 /* Radial-gradient disc used by the highlighter in both fixed and breathing modes.
- * The window is sized to the radius plus a 2px margin on each side. */
-static void DrawGlowDisc(LayerWin *win, int r, COLORREF color, int peakA,
-                         int cx, int cy)
+ * The window is sized for maxR so breathing never recreates the layered window. */
+static void DrawGlowDisc(LayerWin *win, int r, int maxR, COLORREF color,
+                         int peakA, int cx, int cy)
 {
-    int dx, dy, rr = r * r, size = r * 2 + 5;
+    int dx, dy, rr, size;
     int cr = (int)GetRValue(color);
     int cg = (int)GetGValue(color);
     int cb = (int)GetBValue(color);
+    if (r > maxR)
+        maxR = r;
+    rr = r * r;
+    size = maxR * 2 + 5;
     if (!Layer_Ensure(win, size, size))
         return;
     Layer_Begin(win);
@@ -187,16 +192,16 @@ static void DrawGlowDisc(LayerWin *win, int r, COLORREF color, int peakA,
         {
             int d2 = dx * dx + dy * dy;
             if (d2 <= rr)
-                BlendPixel(r + 2 + dx, r + 2 + dy, cr, cg, cb,
+                BlendPixel(maxR + 2 + dx, maxR + 2 + dy, cr, cg, cb,
                            peakA - (peakA * d2) / rr);
         }
     }
-    Layer_Present(win, cx - r - 2, cy - r - 2);
+    Layer_Present(win, cx - maxR - 2, cy - maxR - 2);
 }
 
 static void UpdateHighlighter(void)
 {
-    int r, fx, fy, peakA;
+    int r, maxR, fx, fy, peakA;
     COLORREF color;
     if (!g_app.cfg.highlighter)
     {
@@ -213,6 +218,7 @@ static void UpdateHighlighter(void)
         if (phase > 24)
             phase = 48 - phase;
         r = EffectScale(40) + (EffectScale(12) * phase) / 24;
+        maxR = EffectScale(40) + EffectScale(12);
         peakA = 110;
         fx = g_app.cursorX;
         fy = g_app.cursorY;
@@ -220,6 +226,7 @@ static void UpdateHighlighter(void)
     else
     {
         r = EffectScale(HL_R);
+        maxR = r;
         peakA = 70;
         fx = EffectFocusX();
         fy = EffectFocusY();
@@ -228,7 +235,7 @@ static void UpdateHighlighter(void)
         s_hlX == fx && s_hlY == fy &&
         s_hlR == r && s_hlPeakA == peakA && s_hlColor == color)
         return;
-    DrawGlowDisc(&s_highlight, r, color, peakA, fx, fy);
+    DrawGlowDisc(&s_highlight, r, maxR, color, peakA, fx, fy);
     s_hlX = fx;
     s_hlY = fy;
     s_hlR = r;
@@ -319,6 +326,7 @@ static void Trail_ReleaseCache(void)
     s_trailH = 0;
     s_trailHotX = 0;
     s_trailHotY = 0;
+    s_trailDpi = 0;
 }
 
 void EffectWindows_ResetTrail(void)
@@ -364,12 +372,14 @@ static void Trail_Poll(DWORD now)
 static BOOL Trail_UpdateBits(void)
 {
     HCURSOR hCursor = CursorHide_CurrentCursor();
+    int dpi = EffectDpi();
     if (hCursor == NULL)
         return FALSE;
-    if (hCursor != s_trailCursor || s_trailBits == NULL)
+    if (hCursor != s_trailCursor || s_trailBits == NULL || dpi != s_trailDpi)
     {
         Trail_ReleaseCache();
         s_trailCursor = hCursor;
+        s_trailDpi = dpi;
         s_trailBits = Render_CursorPixels(hCursor,
                                           &s_trailW, &s_trailH,
                                           &s_trailHotX, &s_trailHotY);
@@ -384,6 +394,7 @@ static BOOL Trail_UpdateBits(void)
 static void Trail_Render(DWORD now)
 {
     int i, px, py, life, alpha;
+    int w, h, hotX, hotY, dpi, sx, sy;
     life = s_trailCounts[g_app.cfg.cursorTrailLen] * s_trailStepMs;
 
     for (i = 0; i < TRAIL_MAX; i++)
@@ -398,21 +409,36 @@ static void Trail_Render(DWORD now)
         }
         if (!Trail_UpdateBits())
             return;
-        if (!Layer_Ensure(win, s_trailW, s_trailH))
+        dpi = s_trailDpi > 0 ? s_trailDpi : 96;
+        w = (s_trailW * dpi + 48) / 96;
+        h = (s_trailH * dpi + 48) / 96;
+        hotX = (s_trailHotX * dpi + 48) / 96;
+        hotY = (s_trailHotY * dpi + 48) / 96;
+        if (w <= 0 || h <= 0)
+            continue;
+        if (!Layer_Ensure(win, w, h))
             continue;
         alpha = (110 * (life - age)) / life;
         Layer_Begin(win);
-        for (py = 0; py < s_trailH; py++)
+        for (py = 0; py < h; py++)
         {
-            for (px = 0; px < s_trailW; px++)
+            sy = (py * 96) / dpi;
+            if (sy >= s_trailH)
+                continue;
+            for (px = 0; px < w; px++)
             {
-                BYTE *s = s_trailBits + (py * s_trailW + px) * 4;
-                int a = (s[3] * alpha) / 255;
+                BYTE *s;
+                int a;
+                sx = (px * 96) / dpi;
+                if (sx >= s_trailW)
+                    continue;
+                s = s_trailBits + (sy * s_trailW + sx) * 4;
+                a = (s[3] * alpha) / 255;
                 if (a > 0)
                     BlendPixel(px, py, s[2], s[1], s[0], a);
             }
         }
-        Layer_Present(win, pt->x - s_trailHotX, pt->y - s_trailHotY);
+        Layer_Present(win, pt->x - hotX, pt->y - hotY);
     }
 }
 

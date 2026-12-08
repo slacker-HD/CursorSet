@@ -82,7 +82,6 @@ BOOL Overlay_Create(void)
     BITMAPINFO bi;
     int x, y, w, h;
     RECT rc;
-    BOOL gotWorkArea;
 
     if (!RegisterOverlayClass())
         return FALSE;
@@ -91,23 +90,24 @@ BOOL Overlay_Create(void)
     Ruler_Init();
     Marks_Init();
 
-    ZeroStruct(&rc, sizeof(rc));
-    gotWorkArea = SystemParametersInfoW(SPI_GETWORKAREA, 0, &rc, 0) &&
-                  rc.right > rc.left && rc.bottom > rc.top;
-    if (gotWorkArea)
+    /* Cover the entire virtual desktop. Virtual-screen metrics adapt to any
+     * monitor count, size and layout; SPI_GETWORKAREA is only a fallback. */
+    x = GetSystemMetrics(SM_XVIRTUALSCREEN);
+    y = GetSystemMetrics(SM_YVIRTUALSCREEN);
+    w = GetSystemMetrics(SM_CXVIRTUALSCREEN);
+    h = GetSystemMetrics(SM_CYVIRTUALSCREEN);
+    if (w <= 0 || h <= 0)
     {
-        x = rc.left;
-        y = rc.top;
-        w = rc.right - rc.left;
-        h = rc.bottom - rc.top;
-    }
-    else
-    {
-        x = GetSystemMetrics(SM_XVIRTUALSCREEN);
-        y = GetSystemMetrics(SM_YVIRTUALSCREEN);
-        w = GetSystemMetrics(SM_CXVIRTUALSCREEN);
-        h = GetSystemMetrics(SM_CYVIRTUALSCREEN);
-        if (w <= 0 || h <= 0)
+        ZeroStruct(&rc, sizeof(rc));
+        if (SystemParametersInfoW(SPI_GETWORKAREA, 0, &rc, 0) &&
+            rc.right > rc.left && rc.bottom > rc.top)
+        {
+            x = rc.left;
+            y = rc.top;
+            w = rc.right - rc.left;
+            h = rc.bottom - rc.top;
+        }
+        else
         {
             x = 0;
             y = 0;

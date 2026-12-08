@@ -14,6 +14,7 @@ void FormatHotkey(WCHAR out[64], int mod, int vk);
 int  EffectFocusX(void);
 int  EffectFocusY(void);
 int  EffectScale(int value);
+int  EffectDpi(void);
 void EffectDpi_Reset(void);
 int  IntAbs(int v);
 HWND MakeControl(HWND parent, DWORD exStyle, const WCHAR *cls,
