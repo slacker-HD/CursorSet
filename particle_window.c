@@ -33,7 +33,7 @@ void ParticleWindows_Update(void)
                 Layer_Destroy(win);
             continue;
         }
-        r = p->size + PW_MARGIN;
+        r = EffectScale(p->size) + EffectScale(PW_MARGIN);
         w = r * 2 + 1;
         h = r * 2 + 1;
         if (!Layer_Ensure(win, w, h))

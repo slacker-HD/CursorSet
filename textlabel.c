@@ -6,7 +6,6 @@
 #include "smallfont.h"
 #include "util.h"
 
-#define LABEL_SCALE 2
 #define LABEL_PAD_X 8
 #define LABEL_PAD_Y 6
 
@@ -29,10 +28,14 @@ void TextLabel_Init(TextLabel *label)
 
 void TextLabel_Show(TextLabel *label, const char *text, int screenX, int screenY)
 {
-    int w, h, i, j;
+    int w, h, i, j, fontScale, padX, padY, lineH;
     LabelText(text, label->text, sizeof(label->text));
-    w = SmallTextWidth(label->text, LABEL_SCALE) + LABEL_PAD_X * 2;
-    h = 18 + LABEL_PAD_Y * 2;
+    fontScale = EffectFontScale();
+    padX = EffectScale(LABEL_PAD_X);
+    padY = EffectScale(LABEL_PAD_Y);
+    lineH = EffectScale(18);
+    w = SmallTextWidth(label->text, fontScale) + padX * 2;
+    h = lineH + padY * 2;
     if (w < 24) w = 24;
     if (!Layer_Ensure(&label->win, w, h))
         return;
@@ -54,7 +57,7 @@ void TextLabel_Show(TextLabel *label, const char *text, int screenX, int screenY
         BlendPixel(0, j, 200, 200, 200, 200);
         BlendPixel(w - 1, j, 200, 200, 200, 200);
     }
-    DrawSmallText(LABEL_PAD_X, LABEL_PAD_Y, label->text, LABEL_SCALE);
+    DrawSmallText(padX, padY, label->text, fontScale);
     Layer_Present(&label->win, screenX, screenY);
 }
 

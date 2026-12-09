@@ -63,16 +63,16 @@ static void FormatDistance(int dx, int dy, char *buf)
     buf[n] = 0;
 }
 
-static void PlotThick(int x, int y, int cr, int cg, int cb)
+static void PlotThick(int x, int y, int radius, int cr, int cg, int cb)
 {
     int dx, dy;
-    for (dy = -1; dy <= 1; dy++)
-        for (dx = -1; dx <= 1; dx++)
+    for (dy = -radius; dy <= radius; dy++)
+        for (dx = -radius; dx <= radius; dx++)
             BlendPixel(x + dx, y + dy, cr, cg, cb, 255);
 }
 
 static void DrawRulerLine(int x0, int y0, int x1, int y1,
-                          int offX, int offY, COLORREF color)
+                          int offX, int offY, int radius, COLORREF color)
 {
     int dx = IntAbs(x1 - x0);
     int dy = -IntAbs(y1 - y0);
@@ -85,7 +85,7 @@ static void DrawRulerLine(int x0, int y0, int x1, int y1,
 
     for (;;)
     {
-        PlotThick(x0 - offX, y0 - offY, cr, cg, cb);
+        PlotThick(x0 - offX, y0 - offY, radius, cr, cg, cb);
         if (x0 == x1 && y0 == y1)
             break;
         e2 = 2 * err;
@@ -106,9 +106,11 @@ static void Ruler_Draw(void)
 {
     int x0 = (s_startX < s_endX) ? s_startX : s_endX;
     int y0 = (s_startY < s_endY) ? s_startY : s_endY;
-    int ox = x0 - 2, oy = y0 - 2;
-    int w = IntAbs(s_endX - s_startX) + 5;
-    int h = IntAbs(s_endY - s_startY) + 5;
+    int radius = EffectScale(1);
+    int margin = radius + EffectScale(2);
+    int ox = x0 - margin, oy = y0 - margin;
+    int w = IntAbs(s_endX - s_startX) + margin * 2 + 1;
+    int h = IntAbs(s_endY - s_startY) + margin * 2 + 1;
     char buf[40];
     COLORREF color = g_palette[g_app.cfg.highlighterColor];
 
@@ -117,10 +119,12 @@ static void Ruler_Draw(void)
     if (!Layer_Ensure(&s_line, w, h))
         return;
     Layer_Begin(&s_line);
-    DrawRulerLine(s_startX, s_startY, s_endX, s_endY, ox, oy, color);
+    DrawRulerLine(s_startX, s_startY, s_endX, s_endY,
+                  ox, oy, radius, color);
     Layer_Present(&s_line, ox, oy);
     FormatDistance(s_endX - s_startX, s_endY - s_startY, buf);
-    TextLabel_Show(&s_label, buf, s_endX + 14, s_endY + 14);
+    TextLabel_Show(&s_label, buf,
+                   s_endX + EffectScale(14), s_endY + EffectScale(14));
 }
 
 void Ruler_Tick(void)

@@ -100,32 +100,35 @@ void Render_Particle(const Particle *p)
     static const int trianglePts[3][2] = {{0,-14},{13,10},{-13,10}};
     int cx = p->x - g_app.screenX;
     int cy = p->y - g_app.screenY;
+    int r = EffectScale(p->size);
     int lifeLeft = p->life - p->age;
     int alpha = p->alpha;
 
     if (!p->alive || lifeLeft <= 0)
         return;
+    if (r < 1)
+        r = 1;
     alpha = alpha * lifeLeft / p->life;
 
     switch (p->shape)
     {
     case SHAPE_STAR:
-        DrawPolyShape(cx, cy, p->size, starPts, 10, p->rgb, alpha);
+        DrawPolyShape(cx, cy, r,starPts, 10, p->rgb, alpha);
         break;
     case SHAPE_HEART:
-        DrawPolyShape(cx, cy, p->size, heartPts, 8, p->rgb, alpha);
+        DrawPolyShape(cx, cy, r,heartPts, 8, p->rgb, alpha);
         break;
     case SHAPE_DIAMOND:
-        DrawPolyShape(cx, cy, p->size, diamondPts, 4, p->rgb, alpha);
+        DrawPolyShape(cx, cy, r,diamondPts, 4, p->rgb, alpha);
         break;
     case SHAPE_TRIANGLE:
-        DrawPolyShape(cx, cy, p->size, trianglePts, 3, p->rgb, alpha);
+        DrawPolyShape(cx, cy, r,trianglePts, 3, p->rgb, alpha);
         break;
     case SHAPE_SNOW:
-        DrawSnow(cx, cy, p->size, p->rgb, alpha);
+        DrawSnow(cx, cy, r,p->rgb, alpha);
         break;
     default:
-        DrawBubble(cx, cy, p->size, p->rgb, alpha);
+        DrawBubble(cx, cy, r,p->rgb, alpha);
         break;
     }
 }

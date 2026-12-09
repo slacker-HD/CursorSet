@@ -145,40 +145,45 @@ void KeyViz_PanelOrigin(int *x, int *y)
     mi.cbSize = sizeof(mi);
     if (mon != NULL && GetMonitorInfoW(mon, &mi))
     {
-        *x = mi.rcWork.left - g_app.screenX + 24;
-        *y = mi.rcWork.bottom - g_app.screenY - 132;
+        *x = mi.rcWork.left - g_app.screenX + EffectScale(24);
+        *y = mi.rcWork.bottom - g_app.screenY + EffectScaleSigned(-132);
     }
     else
     {
         *x = 24;
-        *y = g_app.screenH - 132;
+        *y = g_app.screenH + EffectScaleSigned(-132);
     }
 }
 
 void Render_KeyViz(void)
 {
-    int i, x, y, len = 0;
+    int i, x, y, len = 0, h, cell, pad, w;
     if (GetTickCount() >= s_until || s_text[0] == 0)
         return;
     while (s_text[len] != 0) len++;
     KeyViz_PanelOrigin(&x, &y);
+    h = EffectScale(56);
+    cell = EffectScale(18);
+    pad = EffectScale(20);
+    w = len * cell + pad;
     /* Opaque dark backing: a translucent white panel is invisible on XP's
        light/grey desktop backgrounds. */
-    for (i = 0; i < 56; i++)
+    for (i = 0; i < h; i++)
     {
         int j;
-        for (j = 0; j < len * 18 + 20; j++)
+        for (j = 0; j < w; j++)
             BlendPixel(x + j, y + i, 0, 0, 0, 200);
     }
-    for (i = 0; i < len * 18 + 20; i++)
+    for (i = 0; i < w; i++)
     {
         BlendPixel(x + i, y, 200, 200, 200, 220);
-        BlendPixel(x + i, y + 55, 200, 200, 200, 220);
+        BlendPixel(x + i, y + h - 1, 200, 200, 200, 220);
     }
-    for (i = 0; i < 56; i++)
+    for (i = 0; i < h; i++)
     {
         BlendPixel(x, y + i, 200, 200, 200, 220);
-        BlendPixel(x + len * 18 + 19, y + i, 200, 200, 200, 220);
+        BlendPixel(x + w - 1, y + i, 200, 200, 200, 220);
     }
-    DrawSmallText(x + 10, y + 15, s_text, 3);
+    DrawSmallText(x + EffectScale(10), y + EffectScale(15),
+                  s_text, EffectFontScale());
 }

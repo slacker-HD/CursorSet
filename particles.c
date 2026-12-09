@@ -127,8 +127,8 @@ static void SpawnOne(int x, int y)
     ZeroStruct(p, sizeof(*p));
     p->x = x + (int)(NextRand() % 9) - 4 + g_app.cfg.posX;
     p->y = y + (int)(NextRand() % 9) - 4 + g_app.cfg.posY;
-    p->vx = (int)(NextRand() % 5) - 2;
-    p->vy = -1 - (int)(NextRand() % 2);
+    p->vx = EffectScaleSigned((int)(NextRand() % 5) - 2);
+    p->vy = EffectScaleSigned(-1 - (int)(NextRand() % 2));
     p->age = 0;
     p->life = 500 + (int)(NextRand() % 500);
     p->size = PickSize();
@@ -145,7 +145,7 @@ static void SpawnGravity(int x, int y)
 {
     Particle *p = FindParticleSlot(ParticleLimit());
     int angle = (int)(NextRand() % 16);
-    int radius = 110 + (int)(NextRand() % 140);
+    int radius = EffectScale(110 + (int)(NextRand() % 140));
     int px = x + s_unitDirs16[angle][0] * radius / 100;
     int py = y + s_unitDirs16[angle][1] * radius / 100;
     int scr = g_app.screenX, scrY = g_app.screenY;
@@ -189,7 +189,7 @@ void Fireworks_Burst(int x, int y)
         ZeroStruct(p, sizeof(*p));
         /* Even 16-direction spokes so the burst looks round, with jitter. */
         angle = (i * 16) / n;
-        speed = 5 + (int)(Particles_Rand() % 5);
+        speed = EffectScale(5 + (int)(Particles_Rand() % 5));
         p->vx = (s_unitDirs16[angle][0] * speed) / 100;
         p->vy = (s_unitDirs16[angle][1] * speed) / 100;
         if (p->vx == 0 && p->vy == 0)
@@ -454,7 +454,7 @@ DWORD WINAPI ParticleThread(LPVOID unused)
 
 void Particles_Update(int dt)
 {
-    int i;
+    int i, maxV;
     for (i = 0; i < MAX_PARTICLES; i++)
     {
         Particle *p = &g_app.particles[i];
@@ -486,10 +486,11 @@ void Particles_Update(int dt)
                 p->vy += dy / 24;
                 p->vx = (p->vx * 96) / 100;
                 p->vy = (p->vy * 96) / 100;
-                if (p->vx > 12) p->vx = 12;
-                if (p->vx < -12) p->vx = -12;
-                if (p->vy > 12) p->vy = 12;
-                if (p->vy < -12) p->vy = -12;
+                maxV = EffectScale(12);
+                if (p->vx > maxV) p->vx = maxV;
+                if (p->vx < -maxV) p->vx = -maxV;
+                if (p->vy > maxV) p->vy = maxV;
+                if (p->vy < -maxV) p->vy = -maxV;
             }
             p->x += p->vx;
             p->y += p->vy;

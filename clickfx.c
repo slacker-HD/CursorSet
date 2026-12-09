@@ -31,7 +31,8 @@ static void DrawFxRing(int x, int y, int r, int th, int cr, int cg, int cb, int 
     }
 }
 
-static void DrawCueLetter(int x, int y, int index, int cr, int cg, int cb, int a)
+static void DrawCueLetter(int x, int y, int index, int unit,
+                          int cr, int cg, int cb, int a)
 {
     static const BYTE bits[6][7] = {
         {0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x1f},
@@ -41,20 +42,23 @@ static void DrawCueLetter(int x, int y, int index, int cr, int cg, int cb, int a
         {0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0e},
         {0x1e, 0x11, 0x11, 0x11, 0x11, 0x11, 0x1e}};
     int row, col, dy, dx, border;
+    if (unit < 3)
+        unit = 3;
     for (row = 0; row < 7; row++)
         for (col = 0; col < 5; col++)
         {
             if ((bits[index][row] & (0x10 >> col)) == 0)
                 continue;
-            for (dy = -1; dy <= 3; dy++)
-                for (dx = -1; dx <= 3; dx++)
+            for (dy = 0; dy < unit; dy++)
+                for (dx = 0; dx < unit; dx++)
                 {
-                    border = (dx == -1 || dx == 3 || dy == -1 || dy == 3);
+                    border = (dx == 0 || dx == unit - 1 ||
+                              dy == 0 || dy == unit - 1);
                     if (border)
-                        BlendPixel(x + col * 3 + dx, y + row * 3 + dy,
+                        BlendPixel(x + col * unit + dx, y + row * unit + dy,
                                    255, 255, 255, a);
                     else
-                        BlendPixel(x + col * 3 + dx, y + row * 3 + dy,
+                        BlendPixel(x + col * unit + dx, y + row * unit + dy,
                                    cr, cg, cb, a);
                 }
         }
@@ -75,7 +79,7 @@ static const int s_fxFillA[FX_COUNT] = {100, 100, 100, 130, 130, 60, 140, 120};
 void Render_ClickEffectOne(int index, int cx, int cy)
 {
     ClickEffect *e = &g_app.clickFx[index];
-    int r, a, fa, cr, cg, cb;
+    int r, th, a, fa, cr, cg, cb;
     COLORREF color;
 
     if (!e->alive || e->kind < 0 || e->kind >= FX_COUNT || e->life <= 0)
@@ -85,18 +89,22 @@ void Render_ClickEffectOne(int index, int cx, int cy)
     cr = (int)GetRValue(color);
     cg = (int)GetGValue(color);
     cb = (int)GetBValue(color);
-    r = s_fxBaseR[e->kind] + (s_fxGrowR[e->kind] * e->age) / e->life;
+    r = EffectScale(s_fxBaseR[e->kind] +
+                    (s_fxGrowR[e->kind] * e->age) / e->life);
+    th = EffectScale(s_fxThick[e->kind]);
+    if (th < 1)
+        th = 1;
     fa = s_fxFillA[e->kind] * (e->life - e->age) / e->life;
-    DrawFxRing(cx, cy, r, s_fxThick[e->kind], cr, cg, cb, a, fa);
+    DrawFxRing(cx, cy, r, th, cr, cg, cb, a, fa);
     if (e->kind == FX_DOUBLE)
-        DrawFxRing(cx, cy, r / 2 + 3, 2, cr, cg, cb, a, fa * 2);
+        DrawFxRing(cx, cy, r / 2 + EffectScale(3), th, cr, cg, cb, a, fa * 2);
     else if (e->kind == FX_LONG)
-        DrawFxRing(cx, cy, r / 3 + 4, 2, cr, cg, cb, a, fa);
+        DrawFxRing(cx, cy, r / 3 + EffectScale(4), th, cr, cg, cb, a, fa);
     else if (e->kind == FX_DRAG)
         BlendPixel(cx, cy, cr, cg, cb, a);
     if (g_app.cfg.clickText && s_fxGlyphIds[e->kind] != 255)
-        DrawCueLetter(cx + 50, cy - 58,
-                      s_fxGlyphIds[e->kind], cr, cg, cb, a);
+        DrawCueLetter(cx + EffectScale(50), cy + EffectScaleSigned(-58),
+                      s_fxGlyphIds[e->kind], EffectScale(3), cr, cg, cb, a);
 }
 
 void ClickEffects_Reset(void)

@@ -191,24 +191,35 @@ void Render_ColorPicker(void)
 {
     DWORD now = GetTickCount();
     int cx, cy, px, py, w, h, i, r, g, b;
+    int fontScale, pad, offX, offY, cross, swatch, swatchX, swatchY, textX, rowH;
     if (!g_app.pickerActive && (g_app.pickerUntil == 0 || now >= g_app.pickerUntil))
         return;
     cx = g_app.cursorX - g_app.screenX;
     cy = g_app.cursorY - g_app.screenY;
-    w = SmallTextWidth(s_rgb, 2) + 60;
+    fontScale = EffectFontScale();
+    pad = EffectScale(60);
+    offX = EffectScale(28);
+    offY = EffectScale(20);
+    cross = EffectScale(22);
+    swatch = EffectScale(32);
+    swatchX = EffectScale(10);
+    swatchY = EffectScale(8);
+    textX = EffectScale(50);
+    rowH = EffectScale(22);
+    w = SmallTextWidth(s_rgb, fontScale) + pad;
     {
-        int wh = SmallTextWidth(s_hsv, 2) + 60;
+        int wh = SmallTextWidth(s_hsv, fontScale) + pad;
         if (wh > w) w = wh;
     }
-    h = 90;
-    px = cx + 28;
-    py = cy + 20;
-    if (px + w >= g_app.screenW) px = cx - w - 28;
-    if (py + h >= g_app.screenH) py = cy - h - 20;
+    h = EffectScale(90);
+    px = cx + offX;
+    py = cy + offY;
+    if (px + w >= g_app.screenW) px = cx - w - offX;
+    if (py + h >= g_app.screenH) py = cy - h - offY;
     if (px < 0) px = 0;
     if (py < 0) py = 0;
 
-    for (i = -22; i <= 22; i++)
+    for (i = -cross; i <= cross; i++)
     {
         BlendPixel(cx + i, cy, 255, 255, 255, 220);
         BlendPixel(cx, cy + i, 255, 255, 255, 220);
@@ -233,13 +244,14 @@ void Render_ColorPicker(void)
     r = (int)GetRValue(g_app.pickerColor);
     g = (int)GetGValue(g_app.pickerColor);
     b = (int)GetBValue(g_app.pickerColor);
-    for (i = 0; i < 32; i++)
+    for (i = 0; i < swatch; i++)
     {
         int x;
-        for (x = 0; x < 32; x++)
-            BlendPixel(px + 10 + x, py + 8 + i, r, g, b, 255);
+        for (x = 0; x < swatch; x++)
+            BlendPixel(px + swatchX + x, py + swatchY + i, r, g, b, 255);
     }
-    DrawSmallText(px + 50, py + 12, s_hex, 2);
-    DrawSmallText(px + 50, py + 34, s_rgb, 2);
-    DrawSmallText(px + 50, py + 56, s_hsv, 2);
+    DrawSmallText(px + textX, py + EffectScale(12), s_hex, fontScale);
+    DrawSmallText(px + textX, py + EffectScale(12) + rowH, s_rgb, fontScale);
+    DrawSmallText(px + textX, py + EffectScale(12) + rowH * 2,
+                  s_hsv, fontScale);
 }

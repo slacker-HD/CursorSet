@@ -9,13 +9,14 @@ static HFONT GetSmallFont(int scale)
     static HFONT font = NULL;
     static int lastPt = 0;
     LOGFONTW lf;
-    int pt = (scale >= 3) ? 16 : 12;
+    int pt = (scale >= 5) ? 24 :
+             (scale >= 4) ? 20 :
+             (scale >= 3) ? 16 : 12;
 
     if (font != NULL && lastPt == pt)
         return font;
     ZeroStruct(&lf, sizeof(lf));
-    /* Fixed pixel size: scaling with monitor DPI made fixed-size overlay
-       panels clip or disappear. */
+    /* Discrete pixel tiers avoid fractional font heights that blur or clip. */
     lf.lfHeight = -MulDiv(pt, 96, 72);
     lf.lfWeight = FW_NORMAL;
     lf.lfItalic = FALSE;
@@ -48,7 +49,10 @@ static void ToWide(const char *src, WCHAR *dst, int max)
 
 static int TextHeight(int scale)
 {
-    return (scale >= 3) ? 26 : 18;
+    if (scale >= 5) return 40;
+    if (scale >= 4) return 32;
+    if (scale >= 3) return 26;
+    return 18;
 }
 
 int SmallTextWidth(const char *text, int scale)

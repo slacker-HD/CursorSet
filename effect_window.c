@@ -47,7 +47,7 @@ static DWORD s_lastKeyStamp = 0;
 /* --- Crosshair / highlighter caches ----------------------------------- */
 static int s_crossX = -1, s_crossY = -1, s_crossW = -1, s_crossH = -1;
 static int s_crossScreenX = -1, s_crossScreenY = -1;
-static int s_crossGap = -1, s_crossLead = -1;
+static int s_crossGap = -1, s_crossLead = -1, s_crossThick = -1;
 static COLORREF s_crossColor = (COLORREF)-1;
 static int s_hlX = -1, s_hlY = -1, s_hlR = -1, s_hlPeakA = -1;
 static COLORREF s_hlColor = (COLORREF)-1;
@@ -66,7 +66,7 @@ static int s_trailCount = 0;
 static HCURSOR s_trailCursor = NULL;
 static BYTE *s_trailBits = NULL;
 static int s_trailW = 0, s_trailH = 0, s_trailHotX = 0, s_trailHotY = 0;
-static int s_trailDpi = 0;
+static int s_trailDpi = 0, s_trailSysDpi = 0;
 static const int s_trailCounts[3] = {6, 10, 16};
 /* Trail sampling must track the animation tick rate: on XP the tick is
  * slowed to ~50ms, so sampling at a fixed 40ms makes old points expire too
@@ -96,10 +96,11 @@ static void InitTrailStep(void)
 
 static void DrawCrosshairLine(LayerWin *win, BOOL vertical,
                               int center, int total, int gap, int lead,
-                              int cr, int cg, int cb)
+                              int thick, int cr, int cg, int cb)
 {
-    int i, d;
-    if (!Layer_Ensure(win, vertical ? 3 : total, vertical ? total : 3))
+    int i, d, t, mid = thick / 2;
+    if (!Layer_Ensure(win, vertical ? thick : total,
+                      vertical ? total : thick))
         return;
     Layer_Begin(win);
     for (i = 0; i < total; i++)
@@ -107,32 +108,31 @@ static void DrawCrosshairLine(LayerWin *win, BOOL vertical,
         d = i - center;
         if (d < 0) d = -d;
         if (d < gap) continue;
-        if (vertical)
+        for (t = 0; t < thick; t++)
         {
-            BlendPixel(1, i, cr, cg, cb, 150);
-            BlendPixel(2, i, cr, cg, cb, 60);
-        }
-        else
-        {
-            BlendPixel(i, 1, cr, cg, cb, 150);
-            BlendPixel(i, 2, cr, cg, cb, 60);
+            int a = (t == mid) ? 150 : 60;
+            if (vertical)
+                BlendPixel(t, i, cr, cg, cb, a);
+            else
+                BlendPixel(i, t, cr, cg, cb, a);
         }
     }
     for (i = -gap + lead; i <= gap - lead - 1; i++)
-    {
-        if (vertical)
-            BlendPixel(1, center + i, cr, cg, cb, 180);
-        else
-            BlendPixel(center + i, 1, cr, cg, cb, 180);
-    }
+        for (t = 0; t < thick; t++)
+        {
+            if (vertical)
+                BlendPixel(t, center + i, cr, cg, cb, 180);
+            else
+                BlendPixel(center + i, t, cr, cg, cb, 180);
+        }
     Layer_Present(win,
-            vertical ? g_app.cursorX - 1 : g_app.screenX,
-            vertical ? g_app.screenY : g_app.cursorY - 1);
+            vertical ? g_app.cursorX - mid : g_app.screenX,
+            vertical ? g_app.screenY : g_app.cursorY - mid);
 }
 
 static void UpdateCrosshair(void)
 {
-    int cx, cy, cr, cg, cb, gap, lead;
+    int cx, cy, cr, cg, cb, gap, lead, thick;
     COLORREF color;
 
     if (!g_app.cfg.crosshair ||
@@ -148,17 +148,23 @@ static void UpdateCrosshair(void)
     cy = g_app.cursorY - g_app.screenY;
     gap = EffectScale(16);
     lead = EffectScale(3);
+    thick = EffectScale(3);
+    if (thick < 3)
+        thick = 3;
     if (s_hLine.used && s_vLine.used &&
         s_crossX == g_app.cursorX && s_crossY == g_app.cursorY &&
         s_crossScreenX == g_app.screenX && s_crossScreenY == g_app.screenY &&
         s_crossW == g_app.screenW && s_crossH == g_app.screenH &&
-        s_crossGap == gap && s_crossLead == lead && s_crossColor == color)
+        s_crossGap == gap && s_crossLead == lead &&
+        s_crossThick == thick && s_crossColor == color)
         return;
     cr = (int)GetRValue(color);
     cg = (int)GetGValue(color);
     cb = (int)GetBValue(color);
-    DrawCrosshairLine(&s_hLine, FALSE, cx, g_app.screenW, gap, lead, cr, cg, cb);
-    DrawCrosshairLine(&s_vLine, TRUE, cy, g_app.screenH, gap, lead, cr, cg, cb);
+    DrawCrosshairLine(&s_hLine, FALSE, cx, g_app.screenW, gap, lead,
+                      thick, cr, cg, cb);
+    DrawCrosshairLine(&s_vLine, TRUE, cy, g_app.screenH, gap, lead,
+                      thick, cr, cg, cb);
     s_crossX = g_app.cursorX;
     s_crossY = g_app.cursorY;
     s_crossScreenX = g_app.screenX;
@@ -167,6 +173,7 @@ static void UpdateCrosshair(void)
     s_crossH = g_app.screenH;
     s_crossGap = gap;
     s_crossLead = lead;
+    s_crossThick = thick;
     s_crossColor = color;
 }
 
@@ -250,13 +257,14 @@ static void UpdateClickFx(void)
     {
         ClickEffect *e = &g_app.clickFx[i];
         LayerWin *win = &s_clickFx[i];
-        int half = FX_SIZE / 2;
+        int size = EffectScale(FX_SIZE + 8);
+        int half = size / 2;
         if (!e->alive)
         {
             if (win->used) Layer_Destroy(win);
             continue;
         }
-        if (!Layer_Ensure(win, FX_SIZE, FX_SIZE))
+        if (!Layer_Ensure(win, size, size))
             continue;
         Layer_Begin(win);
         Render_ClickEffectOne(i, half, half);
@@ -267,16 +275,19 @@ static void UpdateClickFx(void)
 static void UpdateNearEffects(void)
 {
     BOOL active = g_app.pickerActive || g_app.pickerUntil != 0 || g_app.zoomUntil != 0;
-    int wx, wy;
+    int wx, wy, off, w, h;
     if (!active)
     {
         if (s_near.used) Layer_Destroy(&s_near);
         return;
     }
-    if (!Layer_Ensure(&s_near, NEAR_W, NEAR_H))
+    off = EffectScale(120);
+    w = EffectScale(NEAR_W);
+    h = EffectScale(NEAR_H);
+    if (!Layer_Ensure(&s_near, w, h))
         return;
-    wx = g_app.cursorX - 120;
-    wy = g_app.cursorY - 120;
+    wx = g_app.cursorX - off;
+    wy = g_app.cursorY - off;
     Layer_Begin(&s_near);
     /* Render helpers use virtual-screen-relative coordinates. */
     Render_SetOffset(wx - g_app.screenX, wy - g_app.screenY);
@@ -327,6 +338,7 @@ static void Trail_ReleaseCache(void)
     s_trailHotX = 0;
     s_trailHotY = 0;
     s_trailDpi = 0;
+    s_trailSysDpi = 0;
 }
 
 void EffectWindows_ResetTrail(void)
@@ -373,13 +385,16 @@ static BOOL Trail_UpdateBits(void)
 {
     HCURSOR hCursor = CursorHide_CurrentCursor();
     int dpi = EffectDpi();
+    int sysDpi = EffectSystemDpi();
     if (hCursor == NULL)
         return FALSE;
-    if (hCursor != s_trailCursor || s_trailBits == NULL || dpi != s_trailDpi)
+    if (hCursor != s_trailCursor || s_trailBits == NULL ||
+        dpi != s_trailDpi || sysDpi != s_trailSysDpi)
     {
         Trail_ReleaseCache();
         s_trailCursor = hCursor;
         s_trailDpi = dpi;
+        s_trailSysDpi = sysDpi;
         s_trailBits = Render_CursorPixels(hCursor,
                                           &s_trailW, &s_trailH,
                                           &s_trailHotX, &s_trailHotY);
@@ -394,7 +409,7 @@ static BOOL Trail_UpdateBits(void)
 static void Trail_Render(DWORD now)
 {
     int i, px, py, life, alpha;
-    int w, h, hotX, hotY, dpi, sx, sy;
+    int w, h, hotX, hotY, dpi, sys, sx, sy;
     life = s_trailCounts[g_app.cfg.cursorTrailLen] * s_trailStepMs;
 
     for (i = 0; i < TRAIL_MAX; i++)
@@ -409,11 +424,15 @@ static void Trail_Render(DWORD now)
         }
         if (!Trail_UpdateBits())
             return;
-        dpi = s_trailDpi > 0 ? s_trailDpi : 96;
-        w = (s_trailW * dpi + 48) / 96;
-        h = (s_trailH * dpi + 48) / 96;
-        hotX = (s_trailHotX * dpi + 48) / 96;
-        hotY = (s_trailHotY * dpi + 48) / 96;
+        /* The cursor bitmap is generated at the system DPI, not at the DPI of
+         * the monitor the pointer is currently on. Scale by current/system
+         * so it matches the real pointer on both high- and low-DPI screens. */
+        dpi = EffectDpi();
+        sys = EffectSystemDpi();
+        w = EffectScaleSystemToMonitor(s_trailW);
+        h = EffectScaleSystemToMonitor(s_trailH);
+        hotX = EffectScaleSignedSystemToMonitor(s_trailHotX);
+        hotY = EffectScaleSignedSystemToMonitor(s_trailHotY);
         if (w <= 0 || h <= 0)
             continue;
         if (!Layer_Ensure(win, w, h))
@@ -422,14 +441,14 @@ static void Trail_Render(DWORD now)
         Layer_Begin(win);
         for (py = 0; py < h; py++)
         {
-            sy = (py * 96) / dpi;
+            sy = (py * sys) / dpi;
             if (sy >= s_trailH)
                 continue;
             for (px = 0; px < w; px++)
             {
                 BYTE *s;
                 int a;
-                sx = (px * 96) / dpi;
+                sx = (px * sys) / dpi;
                 if (sx >= s_trailW)
                     continue;
                 s = s_trailBits + (sy * s_trailW + sx) * 4;
@@ -447,7 +466,7 @@ static void Trail_Render(DWORD now)
 static void Render_SpeedLines(DWORD now)
 {
     int vx = g_app.velX, vy = g_app.velY;
-    int mag, len, i, k, stepX, stepY;
+    int mag, len, i, k, stepX, stepY, size, mid, spread, step, th;
     DWORD age;
     if (!g_app.cfg.speedLines || g_app.velTick == 0)
     {
@@ -461,7 +480,14 @@ static void Render_SpeedLines(DWORD now)
         if (s_speedWin.used) Layer_Destroy(&s_speedWin);
         return;
     }
-    if (!Layer_Ensure(&s_speedWin, SPEED_SIZE, SPEED_SIZE))
+    size = EffectScale(SPEED_SIZE);
+    mid = size / 2;
+    spread = EffectScale(7);
+    step = EffectScale(2);
+    th = EffectScale(1);
+    if (step < 1) step = 1;
+    if (th < 1) th = 1;
+    if (!Layer_Ensure(&s_speedWin, size, size))
         return;
     /* Normalise by the larger component; cheap and overflow-safe. */
     {
@@ -478,27 +504,30 @@ static void Render_SpeedLines(DWORD now)
         int cr = (int)GetRValue(color);
         int cg = (int)GetGValue(color);
         int cb = (int)GetBValue(color);
-        int cap = lenScale[g_app.cfg.speedLen];
+        int cap = EffectScale(lenScale[g_app.cfg.speedLen]);
         len = mag / 4;
         if (len > cap)
             len = cap;
         Layer_Begin(&s_speedWin);
         for (i = -1; i <= 1; i++)
         {
-            int px = SPEED_MID - i * 7, py = SPEED_MID + i * 7;
-            for (k = 0; k < len; k += 2)
+            int px = mid - i * spread, py = mid + i * spread;
+            for (k = 0; k < len; k += step)
             {
                 int a = (210 * (len - k) * (350 - (int)age)) / (len * 350);
                 int sx = px - (stepX * k) / 256;
                 int sy = py - (stepY * k) / 256;
-                /* Extend opposite to the motion direction, 3px thick. */
-                BlendPixel(sx, sy, cr, cg, cb, a);
-                BlendPixel(sx + 1, sy, cr, cg, cb, a);
-                BlendPixel(sx, sy + 1, cr, cg, cb, a);
+                int q;
+                /* Extend opposite to the motion direction, thickness scaled. */
+                for (q = 0; q < th; q++)
+                {
+                    BlendPixel(sx + q, sy, cr, cg, cb, a);
+                    BlendPixel(sx, sy + q, cr, cg, cb, a);
+                }
             }
         }
         Layer_Present(&s_speedWin,
-                      g_app.cursorX - SPEED_MID, g_app.cursorY - SPEED_MID);
+                      g_app.cursorX - mid, g_app.cursorY - mid);
     }
 }
 
@@ -546,7 +575,9 @@ static void ShowPendingTimeMark(DWORD now)
     buf[n++] = '.';
     buf[n++] = (char)('0' + (st.wMilliseconds / 100) % 10);
     buf[n] = 0;
-    TextLabel_Show(&s_timeMark, buf, s_timeMarkX + 12, s_timeMarkY + 12);
+    TextLabel_Show(&s_timeMark, buf,
+                   s_timeMarkX + EffectScale(12),
+                   s_timeMarkY + EffectScale(12));
     s_timeMarkUntil = now + 1400;
 }
 
@@ -581,7 +612,9 @@ static void UpdateTextOverlays(void)
     n += IntToDec(buf + n, y);
     buf[n++] = ')';
     buf[n] = 0;
-    TextLabel_Show(&s_coordLabel, buf, g_app.cursorX + 16, g_app.cursorY - 30);
+    TextLabel_Show(&s_coordLabel, buf,
+                   g_app.cursorX + EffectScale(16),
+                   g_app.cursorY + EffectScaleSigned(-30));
 }
 
 /* Spotlight, KeyViz and screen annotations share the one full-screen layered

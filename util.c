@@ -7,6 +7,7 @@ static PFN_GetDpiForMonitor s_getDpi = (PFN_GetDpiForMonitor)-1;
 static HMONITOR s_dpiMon = (HMONITOR)-1;
 static int s_dpi = 96;
 static DWORD s_dpiTick = 0;
+static int s_systemDpi = 0;
 
 static int EffectDpiAtCursor(void)
 {
@@ -45,11 +46,61 @@ int EffectDpi(void)
     return dpi > 0 ? dpi : 96;
 }
 
+int EffectSystemDpi(void)
+{
+    HDC hdc;
+    if (s_systemDpi > 0)
+        return s_systemDpi;
+    hdc = GetDC(NULL);
+    if (hdc != NULL)
+    {
+        s_systemDpi = GetDeviceCaps(hdc, LOGPIXELSX);
+        ReleaseDC(NULL, hdc);
+    }
+    if (s_systemDpi <= 0)
+        s_systemDpi = 96;
+    return s_systemDpi;
+}
+
+int EffectScaleSystemToMonitor(int value)
+{
+    int sys = EffectSystemDpi();
+    int dpi = EffectDpi();
+    return (value * dpi + sys / 2) / sys;
+}
+
+int EffectScaleSignedSystemToMonitor(int value)
+{
+    int sys = EffectSystemDpi();
+    int dpi = EffectDpi();
+    if (value >= 0)
+        return (value * dpi + sys / 2) / sys;
+    return -(((-value) * dpi + sys / 2) / sys);
+}
+
+int EffectScaleSigned(int value)
+{
+    int dpi = EffectDpi();
+    if (value >= 0)
+        return (value * dpi + 48) / 96;
+    return -(((-value) * dpi + 48) / 96);
+}
+
+int EffectFontScale(void)
+{
+    int dpi = EffectDpi();
+    if (dpi < 120) return 2;   /* 100% */
+    if (dpi < 156) return 3;   /* 125% / 150% */
+    if (dpi < 180) return 4;   /* 175% */
+    return 5;                  /* 200% and above */
+}
+
 void EffectDpi_Reset(void)
 {
     s_dpiMon = (HMONITOR)-1;
     s_dpi = 96;
     s_dpiTick = 0;
+    s_systemDpi = 0;
 }
 
 int EffectScale(int value)
