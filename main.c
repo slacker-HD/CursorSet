@@ -29,8 +29,27 @@
 
 App g_app;
 
-static HHOOK g_mouseHook = NULL;
+/* -------------------------------------------------------------------------
+ * Low-level mouse hook state
+ *
+ * Wheel effects are the only feature driven by WH_MOUSE_LL; all other click
+ * effects are polled. Keep the hook handle and its liveness bookkeeping in
+ * one place so a silently dropped hook can be detected and reinstalled.
+ * ------------------------------------------------------------------------- */
+typedef struct
+{
+    HHOOK hook;
+    DWORD lastCallbackTick;
+    DWORD lastRetryTick;
+    POINT lastCursorPos;
+} MouseHookState;
+
+static MouseHookState s_mouseHook;
 static HHOOK g_keyHook = NULL;
+
+/* -------------------------------------------------------------------------
+ * Hotkey helpers
+ * ------------------------------------------------------------------------- */
 
 void LockFollow_Toggle(void)
 {
@@ -67,18 +86,28 @@ static int CurrentHotkeyMods(void)
     return m;
 }
 
-static LRESULT CALLBACK MouseHookProc(int nCode, WPARAM wParam, LPARAM lParam)
-{
-    MSLLHOOKSTRUCT *ms = (MSLLHOOKSTRUCT *)lParam;
+/* -------------------------------------------------------------------------
+ * Low-level mouse hook: dispatch, capture modes, wheel effects, self-heal
+ * ------------------------------------------------------------------------- */
 
-    if (nCode < 0 || lParam == 0)
-        return CallNextHookEx(g_mouseHook, nCode, wParam, lParam);
+static void MouseHook_NotifyCursorHide(WPARAM wParam, const MSLLHOOKSTRUCT *ms)
+{
     if (wParam == WM_MOUSEMOVE)
+    {
         CursorHide_OnMouseMove(ms->pt.x, ms->pt.y);
+        GetCursorPos(&s_mouseHook.lastCursorPos);
+    }
     else if (wParam == WM_LBUTTONDOWN || wParam == WM_RBUTTONDOWN ||
              wParam == WM_MBUTTONDOWN || wParam == WM_XBUTTONDOWN ||
              wParam == WM_MOUSEWHEEL || wParam == WM_MOUSEHWHEEL)
+    {
         CursorHide_OnMouseActivity();
+    }
+}
+
+/* Returns TRUE when a capture mode consumed the event (do not forward it). */
+static BOOL MouseHook_HandleCaptureModes(WPARAM wParam, const MSLLHOOKSTRUCT *ms)
+{
     /* TrackPopupMenu needs its own mouse clicks. Never swallow input while
      * the tray menu or any modal dialog is open, even in annotation mode. */
     if (g_app.markMode && !g_app.menuOpen && !g_app.modalOpen)
@@ -86,12 +115,12 @@ static LRESULT CALLBACK MouseHookProc(int nCode, WPARAM wParam, LPARAM lParam)
         if (wParam == WM_LBUTTONDOWN)
         {
             Marks_Begin(ms->pt.x, ms->pt.y);
-            return 1;
+            return TRUE;
         }
         if (wParam == WM_LBUTTONUP && Marks_IsDrawing())
         {
             Marks_End(ms->pt.x, ms->pt.y);
-            return 1;
+            return TRUE;
         }
         if (wParam == WM_MOUSEMOVE && Marks_IsDrawing())
             Marks_Move(ms->pt.x, ms->pt.y);
@@ -101,48 +130,107 @@ static LRESULT CALLBACK MouseHookProc(int nCode, WPARAM wParam, LPARAM lParam)
         if (wParam == WM_LBUTTONDOWN)
         {
             Ruler_Start(ms->pt.x, ms->pt.y);
-            return 1;
+            return TRUE;
         }
         if (wParam == WM_LBUTTONUP && Ruler_IsDragging())
         {
             Ruler_End();
-            return 1;
+            return TRUE;
         }
     }
-    if (g_app.pickerActive && wParam == WM_LBUTTONDOWN)
-    {
-        if (Picker_HandleMouseDown())
-            return 1;
-    }
-    if (wParam == WM_MOUSEWHEEL)
-    {
-        int delta = (int)(short)HIWORD(ms->mouseData);
-        if (g_app.cfg.clickFx)
-        {
-            POINT pt;
-            GetCursorPos(&pt);
-            if (delta > 0)
-                ClickEffects_Add(pt.x, pt.y, FX_WHEEL_UP);
-            else if (delta < 0)
-                ClickEffects_Add(pt.x, pt.y, FX_WHEEL_DOWN);
-        }
-    }
-    return CallNextHookEx(g_mouseHook, nCode, wParam, lParam);
+    if (g_app.pickerActive && wParam == WM_LBUTTONDOWN &&
+        Picker_HandleMouseDown())
+        return TRUE;
+    return FALSE;
 }
 
-void MouseHook_Install(void)
+static void MouseHook_HandleWheel(WPARAM wParam, const MSLLHOOKSTRUCT *ms)
 {
-    g_mouseHook = SetWindowsHookExW(WH_MOUSE_LL, MouseHookProc, g_app.hInst, 0);
+    int delta;
+    POINT pt;
+
+    if (wParam != WM_MOUSEWHEEL || !g_app.cfg.clickFx)
+        return;
+    delta = (int)(short)HIWORD(ms->mouseData);
+    if (delta == 0)
+        return;
+    /* MSLLHOOKSTRUCT.pt is in physical pixels; GetCursorPos matches the
+     * virtual-screen coordinates used by the click-effect layers. */
+    GetCursorPos(&pt);
+    ClickEffects_Add(pt.x, pt.y, delta > 0 ? FX_WHEEL_UP : FX_WHEEL_DOWN);
 }
 
-void MouseHook_Uninstall(void)
+static LRESULT CALLBACK MouseHookProc(int nCode, WPARAM wParam, LPARAM lParam)
 {
-    if (g_mouseHook != NULL)
+    MSLLHOOKSTRUCT *ms = (MSLLHOOKSTRUCT *)lParam;
+
+    s_mouseHook.lastCallbackTick = GetTickCount();
+    if (nCode < 0 || lParam == 0)
+        return CallNextHookEx(s_mouseHook.hook, nCode, wParam, lParam);
+    MouseHook_NotifyCursorHide(wParam, ms);
+    if (MouseHook_HandleCaptureModes(wParam, ms))
+        return 1;
+    MouseHook_HandleWheel(wParam, ms);
+    return CallNextHookEx(s_mouseHook.hook, nCode, wParam, lParam);
+}
+
+static void MouseHook_Install(void)
+{
+    s_mouseHook.hook = SetWindowsHookExW(WH_MOUSE_LL, MouseHookProc,
+                                         g_app.hInst, 0);
+    if (s_mouseHook.hook != NULL)
     {
-        UnhookWindowsHookEx(g_mouseHook);
-        g_mouseHook = NULL;
+        s_mouseHook.lastCallbackTick = GetTickCount();
+        GetCursorPos(&s_mouseHook.lastCursorPos);
     }
 }
+
+static void MouseHook_Uninstall(void)
+{
+    if (s_mouseHook.hook != NULL)
+    {
+        UnhookWindowsHookEx(s_mouseHook.hook);
+        s_mouseHook.hook = NULL;
+    }
+}
+
+/* Windows silently drops a low-level hook when a callback exceeds
+ * LowLevelHooksTimeout; SetWindowsHookEx can also fail at startup.
+ * Only reinstall when there is evidence of real input without callbacks,
+ * so an idle desktop never triggers a needless hook churn. */
+static BOOL MouseHook_IsStale(DWORD now)
+{
+    LASTINPUTINFO lii;
+    POINT pt;
+
+    if (s_mouseHook.hook == NULL)
+        return now - s_mouseHook.lastRetryTick >= 2000;
+    if (s_mouseHook.lastCallbackTick == 0 ||
+        (int)(now - s_mouseHook.lastCallbackTick) <= 5000)
+        return FALSE;
+
+    lii.cbSize = sizeof(lii);
+    if (GetLastInputInfo(&lii) && (int)(now - lii.dwTime) < 3000)
+        return TRUE;
+    return GetCursorPos(&pt) &&
+           (IntAbs(pt.x - s_mouseHook.lastCursorPos.x) > 4 ||
+            IntAbs(pt.y - s_mouseHook.lastCursorPos.y) > 4);
+}
+
+static void MouseHook_CheckHealth(void)
+{
+    DWORD now = GetTickCount();
+    if (!MouseHook_IsStale(now))
+        return;
+    s_mouseHook.lastRetryTick = now;
+    MouseHook_Uninstall();
+    MouseHook_Install();
+}
+
+/* -------------------------------------------------------------------------
+ * Low-level keyboard hook: only feeds CursorHide idle/keyboard detection.
+ * Hotkeys and key visualization are polled instead (see PollKeyboard).
+ * ------------------------------------------------------------------------- */
 
 static LRESULT CALLBACK KeyboardHookProc(int nCode, WPARAM wParam, LPARAM lParam)
 {
@@ -168,6 +256,10 @@ static void KeyboardHook_Uninstall(void)
         g_keyHook = NULL;
     }
 }
+
+/* -------------------------------------------------------------------------
+ * Polled hotkeys and key visualization
+ * ------------------------------------------------------------------------- */
 
 static DWORD g_lastCtrlTick = 0;
 static BYTE s_pollKey[256];
@@ -258,6 +350,10 @@ static void PollKeyboard(void)
     }
 }
 
+/* -------------------------------------------------------------------------
+ * Main window and per-tick updates
+ * ------------------------------------------------------------------------- */
+
 static DWORD s_particleTick = 0;
 
 static LRESULT CALLBACK MainWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
@@ -288,6 +384,7 @@ static LRESULT CALLBACK MainWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         if (dt > 100)
             dt = 100;
         s_particleTick = now;
+        MouseHook_CheckHealth();
         CursorWrap_Poll();
         CursorHide_Poll();
         Particles_Update(dt);
@@ -344,6 +441,10 @@ static BOOL RegisterMainClass(HINSTANCE hInst)
     wc.lpszClassName = APP_CLASS;
     return RegisterClassW(&wc) != 0;
 }
+
+/* -------------------------------------------------------------------------
+ * Startup, single-instance guard and message loop
+ * ------------------------------------------------------------------------- */
 
 static HANDLE g_hSingleMutex = NULL;
 
