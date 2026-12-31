@@ -25,6 +25,7 @@
     X(TARGET_MARK, L"标注颜色", L"Annotation color") \
     X(QUICK_SHAKE, L"快速晃动放大指针", L"Shake to locate pointer") \
     X(CTRL_LOCATE, L"双击 Ctrl 定位鼠标", L"Double Ctrl to locate pointer") \
+    X(TRACK_MOUSE, L"按住 Ctrl+Alt 定位鼠标", L"Hold Ctrl+Alt to locate pointer") \
     X(CURSOR_TRAIL_ON, L"启用光标残影", L"Enable cursor trail") \
     X(CURSOR_TRAIL, L"光标残影", L"Cursor trail") \
     X(TRAIL_LEN, L"残影长度", L"Trail length") \
@@ -36,6 +37,15 @@
     X(KEY_VIZ, L"按键可视化", L"Key visualization") \
     X(WINDOW_REVEAL, L"边缘移出窗口回拉", L"Pull window from edge") \
     X(CURSOR_WRAP, L"鼠标边缘环绕", L"Cursor wrap") \
+    X(EDGE_BARRIER, L"边缘屏障", L"Edge barrier") \
+    X(EDGE_BARRIER_ON, L"启用边缘屏障", L"Enable edge barrier") \
+    X(EB_SHIFT_BYPASS, L"按住 Shift 直接穿过", L"Hold Shift to bypass") \
+    X(EB_STRENGTH, L"屏障强度", L"Barrier strength") \
+    X(EB_W10, L"10 px（轻微）", L"10 px (light)") \
+    X(EB_W20, L"20 px", L"20 px") \
+    X(EB_W40, L"40 px（中等）", L"40 px (medium)") \
+    X(EB_W80, L"80 px", L"80 px") \
+    X(EB_W100, L"100 px（强）", L"100 px (strong)") \
     X(CURSOR_HIDE, L"自动隐藏光标", L"Cursor hide") \
     X(HIDE_ON_KEYBOARD, L"键盘输入后隐藏", L"Hide after keyboard input") \
     X(HIDE_ON_IDLE, L"闲置后隐藏", L"Hide after inactivity") \
@@ -161,14 +171,14 @@
     X(ABOUT_TITLE, L"关于 CursorSet", L"About CursorSet") \
     X(ABOUT_TEXT, L"纯 Win32 鼠标增强工具，无运行时、无外部 DLL。\r\n" \
         L"视觉：粒子（气泡/星星/心形/菱形/雪花/三角）、引力粒子、点击烟花、光标残影、十字线、荧光笔（含呼吸模式）、聚光灯、速度线、按键可视化、边缘窗口回拉。\r\n" \
-        L"光标：晃动放大、边缘环绕、自动隐藏（键盘/闲置）、屏幕取色、双击 Ctrl 定位。\r\n" \
+        L"光标：晃动放大、边缘环绕、边缘屏障、自动隐藏（键盘/闲置）、屏幕取色、双击 Ctrl 定位、按住 Ctrl+Alt 定位。\r\n" \
         L"点击：自动点击（间隔/次数/按压/模式）、点击效果环、鼠标字母、点击时间戳、屏幕坐标。\r\n" \
         L"标注：热键进入批注模式，左键拖画自由线/矩形/箭头；撤销、清屏、颜色/粗细、固定或渐隐；退出自动清屏。\r\n" \
         L"屏幕标尺：拖拽测量像素距离。\r\n" \
         L"所有功能从托盘菜单开关；五个全局热键可在「快捷键设置」中自定义。", \
         L"Pure Win32 mouse enhancer: no runtime, no external DLL.\r\n" \
         L"Visuals: particles (bubble/star/heart/diamond/snow/triangle), gravity, fireworks, cursor trail, crosshair, highlighter (with breathing mode), spotlight, speed lines, key visualization, edge window pull.\r\n" \
-        L"Cursor: shake to zoom, edge wrap, auto hide (keyboard/idle), color picker, double-Ctrl locate.\r\n" \
+        L"Cursor: shake to zoom, edge wrap, edge barrier, auto hide (keyboard/idle), color picker, double-Ctrl locate, hold-Ctrl+Alt locate.\r\n" \
         L"Click: auto click (interval/count/hold/pattern), click FX rings, mouse letters, click timestamp, screen coordinates.\r\n" \
         L"Annotations: hotkey toggles annotation mode; drag to draw lines, rectangles and arrows; undo, clear, color/width, fixed or fading; screen clears on exit.\r\n" \
         L"Screen ruler: drag to measure pixel distance.\r\n" \

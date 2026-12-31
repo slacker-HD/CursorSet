@@ -17,6 +17,7 @@
 #include "particle_render.h"
 #include "cursor_zoom.h"
 #include "cursor_wrap.h"
+#include "edge_barrier.h"
 #include "cursor_hide.h"
 #include "clickfx.h"
 #include "spotlight.h"
@@ -269,6 +270,10 @@ static BYTE s_pollKey[256];
 static void PollKeyboard(void)
 {
     int vk;
+    /* Ctrl+Alt only. Ctrl+Shift+Alt is reserved for the app hotkeys
+     * (including lock-follow), so pressing those never lights up locate. */
+    g_app.trackMouseHeld = g_app.cfg.trackMouse && !g_app.menuOpen &&
+                           !g_app.modalOpen && CurrentHotkeyMods() == 5;
     for (vk = 0x08; vk < 0x100; vk++)
     {
         BOOL down, was;
@@ -364,10 +369,14 @@ static LRESULT CALLBACK MainWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         EffectDpi_Reset();
         CursorWrap_UpdateMonitors();
         CursorWrap_ResetState();
+        EdgeBarrier_UpdateMonitors();
+        EdgeBarrier_ResetState();
         return 0;
 
     case WM_DPICHANGED:
         EffectDpi_Reset();
+        EdgeBarrier_UpdateMonitors();
+        EdgeBarrier_ResetState();
         return 0;
 
     case WM_APP_TRAY:
@@ -385,7 +394,10 @@ static LRESULT CALLBACK MainWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
             dt = 100;
         s_particleTick = now;
         MouseHook_CheckHealth();
+        /* Cursor-boundary features are polled after input settles; keep wrap
+         * before barrier so a wrap jump is not mistaken for a slow crossing. */
         CursorWrap_Poll();
+        EdgeBarrier_Poll();
         CursorHide_Poll();
         Particles_Update(dt);
         PollKeyboard();

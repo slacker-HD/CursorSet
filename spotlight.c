@@ -1,4 +1,4 @@
-/* Spotlight overlay and temporary Ctrl-locate spotlight. */
+/* Spotlight overlay, double-Ctrl locate and hold-Ctrl+Alt track mouse. */
 #include "main.h"
 #include "spotlight.h"
 #include "blend.h"
@@ -13,12 +13,23 @@ void Render_Spotlight(void)
     int cx, cy, x0, y0, x1, y1, x, y, d2, a;
     int inner = EffectScale(110), outer = EffectScale(150);
     int inner2 = inner * inner, outer2 = outer * outer;
+    BOOL locating = (g_app.cfg.trackMouse && g_app.trackMouseHeld) ||
+                    (g_app.locateUntil != 0 && GetTickCount() < g_app.locateUntil);
 
-    if (!g_app.cfg.spotlight &&
-        (g_app.locateUntil == 0 || GetTickCount() >= g_app.locateUntil))
+    if (!g_app.cfg.spotlight && !locating)
         return;
-    cx = EffectFocusX() - g_app.screenX;
-    cy = EffectFocusY() - g_app.screenY;
+    /* Locate modes always point at the real pointer, even when lock-follow
+     * pins the effect point; only the steady spotlight uses that lock point. */
+    if (locating)
+    {
+        cx = g_app.cursorX - g_app.screenX;
+        cy = g_app.cursorY - g_app.screenY;
+    }
+    else
+    {
+        cx = EffectFocusX() - g_app.screenX;
+        cy = EffectFocusY() - g_app.screenY;
+    }
 
     Render_Fill(0, 0, 0, 190);
 

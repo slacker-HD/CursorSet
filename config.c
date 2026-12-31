@@ -67,9 +67,13 @@ void Config_Init(void)
     g_app.cfg.clickFx = TRUE;
     g_app.cfg.spotlight = FALSE;
     g_app.cfg.locateCtrl = TRUE;
+    g_app.cfg.trackMouse = FALSE;
     g_app.cfg.keyViz = TRUE;
     g_app.cfg.windowReveal = TRUE;
     g_app.cfg.cursorWrap = FALSE;
+    g_app.cfg.edgeBarrier = FALSE;
+    g_app.cfg.edgeBarrierWidth = 40;
+    g_app.cfg.edgeBarrierShiftBypass = TRUE;
     g_app.cfg.particleOn = TRUE;
     g_app.cfg.gravityOn = FALSE;
     g_app.cfg.lang = 0;
@@ -142,9 +146,12 @@ static const ScalarCfg g_boolCfg[] = {
     {L"ClickText", TRUE, offsetof(Config, clickText)},
     {L"Spotlight", FALSE, offsetof(Config, spotlight)},
     {L"CtrlLocate", TRUE, offsetof(Config, locateCtrl)},
+    {L"TrackMouse", FALSE, offsetof(Config, trackMouse)},
     {L"KeyViz", TRUE, offsetof(Config, keyViz)},
     {L"WindowReveal", TRUE, offsetof(Config, windowReveal)},
     {L"CursorWrap", FALSE, offsetof(Config, cursorWrap)},
+    {L"EdgeBarrier", FALSE, offsetof(Config, edgeBarrier)},
+    {L"EdgeBarrierShiftBypass", TRUE, offsetof(Config, edgeBarrierShiftBypass)},
     {L"CursorHide", FALSE, offsetof(Config, cursorHide)},
     {L"HideOnKeyboard", TRUE, offsetof(Config, hideOnKeyboard)},
     {L"HideOnIdle", FALSE, offsetof(Config, hideOnIdle)},
@@ -200,6 +207,9 @@ void Config_Load(void)
     /* CursorWrap owns the screen edge; WindowReveal cannot use it at the same time. */
     if (g_app.cfg.cursorWrap && g_app.cfg.windowReveal)
         g_app.cfg.windowReveal = FALSE;
+    /* Constant spotlight and hold-Ctrl+Alt trigger share one overlay. */
+    if (g_app.cfg.spotlight && g_app.cfg.trackMouse)
+        g_app.cfg.trackMouse = FALSE;
     for (v = 0; v < ARRAY_LEN(g_colorCfg); v++)
     {
         int color = GetInt(g_colorCfg[v].key, g_colorCfg[v].def);
@@ -242,6 +252,8 @@ void Config_Load(void)
     g_app.cfg.cursorTrailLen = ClampInt(L"CursorTrailLen", 1, 0, 2);
     g_app.cfg.speedLen = (SpeedLenMode)ClampInt(L"SpeedLen", SPEED_NORMAL, 0, 2);
     g_app.cfg.fireworkColor = ClampInt(L"FireworkColor", -1, -1, PALETTE_COUNT - 1);
+    /* Edge barrier strength in px (10..100); Shift bypass defaults to on. */
+    g_app.cfg.edgeBarrierWidth = ClampInt(L"EdgeBarrierWidth", 40, 10, 100);
     /* 删除旧版本遗留的无用键 */
     WritePrivateProfileStringW(INI_SECTION, L"Trail", NULL, g_iniPath);
     WritePrivateProfileStringW(INI_SECTION, L"Info", NULL, g_iniPath);
@@ -290,6 +302,7 @@ static void WriteAllSettings(void)
     PutInt(L"CursorTrailLen", g_app.cfg.cursorTrailLen);
     PutInt(L"SpeedLen", g_app.cfg.speedLen);
     PutInt(L"FireworkColor", g_app.cfg.fireworkColor);
+    PutInt(L"EdgeBarrierWidth", g_app.cfg.edgeBarrierWidth);
 }
 
 void Config_Save(void)

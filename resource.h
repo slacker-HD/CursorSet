@@ -3,8 +3,8 @@
 
 #define IDI_TRAY_ON 1
 
-#define APP_VERSION L"0.0.3"
-#define APP_VERSION_NUM 0,0,3,0
+#define APP_VERSION L"0.0.4"
+#define APP_VERSION_NUM 0,0,4,0
 
 /* Tray menu command ids */
 #define IDM_SHAPE_BUBBLE 41001
@@ -35,6 +35,7 @@
 #define IDM_EXIT 45004
 #define IDM_SHAKE_ZOOM 45005
 #define IDM_CTRL_LOCATE 45010
+#define IDM_TRACK_MOUSE 45031
 #define IDM_COLOR_PICKER 45011
 #define IDM_KEY_VIZ 45012
 #define IDM_WINDOW_REVEAL 45013
@@ -87,5 +88,9 @@
 #define IDM_LANG_ZH 45017
 #define IDM_LANG_EN 45018
 #define IDM_AUTOSETTINGS 45260
+/* Edge barrier: toggle, strength radio items (10/20/40/80/100 px), Shift bypass. */
+#define IDM_EDGE_BARRIER 45330
+#define IDM_EB_WIDTH_BASE 45331
+#define IDM_EB_SHIFT_BYPASS 45336
 
 #endif

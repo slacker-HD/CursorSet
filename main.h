@@ -110,9 +110,13 @@ typedef struct
     BOOL clickText;
     BOOL spotlight;
     BOOL locateCtrl;
+    BOOL trackMouse;        /* KDE-style: hold Ctrl+Alt to highlight pointer */
     BOOL keyViz;
     BOOL windowReveal;
     BOOL cursorWrap;
+    BOOL edgeBarrier;       /* KDE-style sticky internal monitor edges */
+    int edgeBarrierWidth;   /* 10..100 px, larger = stickier */
+    BOOL edgeBarrierShiftBypass; /* Hold Shift to cross the barrier */
     BOOL cursorHide;
     BOOL hideOnKeyboard;
     BOOL hideOnIdle;
@@ -219,6 +223,7 @@ typedef struct
     DWORD seed;
     DWORD zoomStart, zoomUntil;
     DWORD locateUntil;
+    BOOL trackMouseHeld;    /* pure Ctrl+Alt held (no Shift); session state */
     BOOL pickerActive;
     COLORREF pickerColor;
     DWORD pickerUntil;

@@ -622,7 +622,10 @@ static void UpdateTextOverlays(void)
  * last wipes the others. Trail and speed lines use their own small windows. */
 static void UpdateFullscreenEffects(void)
 {
+    /* Three spotlight triggers share one renderer: steady spotlight,
+     * hold-Ctrl+Alt locate and the 3s double-Ctrl locate. */
     BOOL spotOn = g_app.cfg.spotlight ||
+                  (g_app.cfg.trackMouse && g_app.trackMouseHeld) ||
                   (g_app.locateUntil != 0 && GetTickCount() < g_app.locateUntil);
     BOOL keyOn = KeyViz_IsActive();
     BOOL markOn = Marks_Visible();

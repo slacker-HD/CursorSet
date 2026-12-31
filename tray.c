@@ -118,9 +118,12 @@ static const ToggleDef s_toggleDefs[] = {
     {IDM_SHAKE_ZOOM, offsetof(Config, shakeZoom), FX_ZOOM},
     {IDM_CURSOR_TRAIL, offsetof(Config, cursorTrail), FX_TRAIL},
     {IDM_CTRL_LOCATE, offsetof(Config, locateCtrl), FX_NONE},
+    {IDM_TRACK_MOUSE, offsetof(Config, trackMouse), FX_NONE},
     {IDM_KEY_VIZ, offsetof(Config, keyViz), FX_NONE},
     {IDM_WINDOW_REVEAL, offsetof(Config, windowReveal), FX_REVEAL},
     {IDM_CURSOR_WRAP, offsetof(Config, cursorWrap), FX_WRAP},
+    {IDM_EDGE_BARRIER, offsetof(Config, edgeBarrier), FX_NONE},
+    {IDM_EB_SHIFT_BYPASS, offsetof(Config, edgeBarrierShiftBypass), FX_NONE},
     {IDM_CURSOR_HIDE, offsetof(Config, cursorHide), FX_CURSOR_HIDE},
     {IDM_HIDE_ON_KEYBOARD, offsetof(Config, hideOnKeyboard), FX_CURSOR_HIDE},
     {IDM_HIDE_ON_IDLE, offsetof(Config, hideOnIdle), FX_CURSOR_HIDE},
@@ -187,8 +190,7 @@ static void ApplyToggleFx(BYTE fx, BOOL on)
 }
 
 static const MenuToggle s_topTogglesA[] = {
-    {IDM_SHAKE_ZOOM, offsetof(Config, shakeZoom), LANG_QUICK_SHAKE},
-    {IDM_CTRL_LOCATE, offsetof(Config, locateCtrl), LANG_CTRL_LOCATE}};
+    {IDM_SHAKE_ZOOM, offsetof(Config, shakeZoom), LANG_QUICK_SHAKE}};
 static const MenuToggle s_topTogglesB[] = {
     {IDM_KEY_VIZ, offsetof(Config, keyViz), LANG_KEY_VIZ},
     {IDM_WINDOW_REVEAL, offsetof(Config, windowReveal), LANG_WINDOW_REVEAL},
@@ -250,6 +252,12 @@ static const BYTE s_idleLangs[6] = {
     LANG_HIDE_SEC_1, LANG_HIDE_SEC_3, LANG_HIDE_SEC_5,
     LANG_HIDE_SEC_10, LANG_HIDE_SEC_30, LANG_HIDE_SEC_60};
 static const int s_idleSecs[6] = {1, 3, 5, 10, 30, 60};
+static const WORD s_ebWidthIds[5] = {
+    IDM_EB_WIDTH_BASE, IDM_EB_WIDTH_BASE + 1, IDM_EB_WIDTH_BASE + 2,
+    IDM_EB_WIDTH_BASE + 3, IDM_EB_WIDTH_BASE + 4};
+static const BYTE s_ebWidthLangs[5] = {
+    LANG_EB_W10, LANG_EB_W20, LANG_EB_W40, LANG_EB_W80, LANG_EB_W100};
+static const int s_ebWidths[5] = {10, 20, 40, 80, 100};
 static const WORD s_trailLenIds[3] = {
     IDM_TRAIL_LEN_BASE, IDM_TRAIL_LEN_BASE + 1, IDM_TRAIL_LEN_BASE + 2};
 static const WORD s_speedLenIds[3] = {
@@ -386,10 +394,15 @@ void Tray_ShowMenu(void)
     AppendColorMenu(group, 8);
     AppendColorMenu(group, 9);
 
+    /* All three triggers share one spotlight renderer; keep them together. */
     group = AppendGroup(menu, UI(SPOTLIGHT), TRUE);
     AppendMenuW(group, Checked(g_app.cfg.spotlight), IDM_SPOTLIGHT,
                 UI(SPOTLIGHT_ON));
     AppendMenuW(group, Checked(g_app.lockFollow), IDM_LOCK_FOLLOW, UI(LOCK_FOLLOW));
+    AppendMenuW(group, Checked(g_app.cfg.trackMouse), IDM_TRACK_MOUSE,
+                UI(TRACK_MOUSE));
+    AppendMenuW(group, Checked(g_app.cfg.locateCtrl), IDM_CTRL_LOCATE,
+                UI(CTRL_LOCATE));
 
     group = AppendGroup(menu, UI(CURSOR_HIDE), TRUE);
     AppendMenuW(group, Checked(g_app.cfg.cursorHide), IDM_CURSOR_HIDE, UI(CURSOR_HIDE));
@@ -403,6 +416,20 @@ void Tray_ShowMenu(void)
         AppendMenuW(sub, Checked(g_app.cfg.hideIdleSec == s_idleSecs[i]),
                     s_idleIds[i], LangText(s_idleLangs[i]));
     AppendMenuW(group, MF_POPUP, (UINT_PTR)sub, UI(HIDE_IDLE));
+
+    /* Internal monitor-edge stickiness, strength and Shift bypass. */
+    group = AppendGroup(menu, UI(EDGE_BARRIER), TRUE);
+    AppendMenuW(group, Checked(g_app.cfg.edgeBarrier), IDM_EDGE_BARRIER,
+                UI(EDGE_BARRIER_ON));
+    AppendMenuW(group, MF_SEPARATOR, 0, NULL);
+    for (i = 0; i < 5; i++)
+        if (g_app.cfg.edgeBarrierWidth == s_ebWidths[i])
+            break;
+    AppendEnumMenu(group, LANG_EB_STRENGTH, s_ebWidthIds, s_ebWidthLangs, 5,
+                   (i < 5) ? i : 2);
+    AppendMenuW(group, MF_SEPARATOR, 0, NULL);
+    AppendMenuW(group, Checked(g_app.cfg.edgeBarrierShiftBypass),
+                IDM_EB_SHIFT_BYPASS, UI(EB_SHIFT_BYPASS));
 
     group = AppendGroup(menu, UI(MARK_GROUP), TRUE);
     AppendMenuW(group, Checked(g_app.markMode), IDM_MARK_MODE,
@@ -480,6 +507,12 @@ void Tray_Command(WORD id)
         {
             BOOL *flag = (BOOL *)((BYTE *)&g_app.cfg + s_toggleDefs[i].offset);
             *flag = !*flag;
+            /* Constant spotlight and hold-Ctrl+Alt trigger drive the same
+             * overlay; enabling one clears the other to avoid duplicate ticks. */
+            if (id == IDM_SPOTLIGHT && *flag)
+                g_app.cfg.trackMouse = FALSE;
+            else if (id == IDM_TRACK_MOUSE && *flag)
+                g_app.cfg.spotlight = FALSE;
             ApplyToggleFx(s_toggleDefs[i].fx, *flag);
         }
         Config_Save();
@@ -536,6 +569,12 @@ void Tray_Command(WORD id)
     if (id >= IDM_SPEED_LEN_BASE && id < IDM_SPEED_LEN_BASE + 3)
     {
         g_app.cfg.speedLen = (SpeedLenMode)(id - IDM_SPEED_LEN_BASE);
+        Config_Save();
+        return;
+    }
+    if (id >= IDM_EB_WIDTH_BASE && id < IDM_EB_WIDTH_BASE + 5)
+    {
+        g_app.cfg.edgeBarrierWidth = s_ebWidths[id - IDM_EB_WIDTH_BASE];
         Config_Save();
         return;
     }
